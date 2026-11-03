@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:chatx/screens/chat/models/message_model.dart';
@@ -13,7 +14,7 @@ import 'package:chatx/screens/chat/widgets/chat_bubble.dart';
 import 'package:chatx/screens/chat/cubit/chat_cubit.dart';
 import 'package:chatx/repositories/firebase_repo.dart';
 
-const double _kHeaderHeight = 108.0;
+const double _kHeaderHeight = 86.0;
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
@@ -44,7 +45,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
 
   late ChatCubit _cubit;
-  late Stream<Map<String, dynamic>> _presenceStream;
+  late Stream> _presenceStream;
   StreamSubscription<String>? _errorsSub;
 
   final ValueNotifier<int> _unread = ValueNotifier<int>(0);
@@ -58,7 +59,7 @@ class _ChatScreenState extends State<ChatScreen> {
         .split('_')
         .firstWhere((id) => id != widget.myUid, orElse: () => '');
     _presenceStream = otherUid.isEmpty
-        ? Stream<Map<String, dynamic>>.empty()
+        ? Stream>.empty()
         : FirebaseRepo.observeUserPresence(otherUid);
     _errorsSub?.cancel();
     _cubit = ChatCubit(
@@ -441,7 +442,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   data: MediaQuery.of(context).copyWith(
                     textScaler: MediaQuery.of(context).textScaler.clamp(maxScaleFactor: 1.2),
                   ),
-                  child: StreamBuilder<Map<String, dynamic>>(
+                  child: StreamBuilder>(
                     stream: _presenceStream,
                     builder: (context, snap) {
                       final data = snap.data;
@@ -522,30 +523,35 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String? status = _statusText();
+
     return RepaintBoundary(
       child: SizedBox(
         height: _kHeaderHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(24),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+              filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
+                  borderRadius: BorderRadius.circular(24),
                   gradient: const LinearGradient(
-                    colors: [Color(0x99202225), Color(0x55121316)],
+                    colors: [Color(0x8C1A1B1E), Color(0x4C0F1012)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  border: Border.all(color: const Color(0x2BFFFFFF), width: 1),
+                  border: Border.all(
+                    color: const Color(0x1FFFFFFF),
+                    width: 1,
+                  ),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x40000000),
-                      blurRadius: 28,
-                      offset: Offset(0, 10),
+                      color: Color(0x33000000),
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
                     ),
                   ],
                 ),
@@ -568,19 +574,31 @@ class _Header extends StatelessWidget {
                                 children: [
                                   Text(
                                     receiverName,
-                                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.2,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  if (_statusText() != null) ...[
+                                  if (status != null) ...[
                                     const SizedBox(height: 2),
-                                    Text(
-                                      _statusText()!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: isOnline ? const Color(0xFF22C55E) : Colors.white54,
-                                        fontSize: 11,
+                                    AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 250),
+                                      child: Text(
+                                        status,
+                                        key: ValueKey<String>(status),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: isOnline
+                                              ? const Color(0xFF34D399)
+                                              : Colors.white54,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w400,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -591,8 +609,9 @@ class _Header extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     const _HeaderIcon(icon: Icons.videocam_outlined),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     const _HeaderIcon(icon: Icons.call_outlined),
                   ],
                 ),
@@ -605,37 +624,52 @@ class _Header extends StatelessWidget {
   }
 
   String? _statusText() {
-    if (isOnline) return 'Online';
+    if (isOnline) return 'متصل الآن';
     final ts = lastSeen;
     if (ts == null) return null;
 
     final seen = DateTime.fromMillisecondsSinceEpoch(ts);
-    if (DateTime.now().difference(seen) < const Duration(days: 2)) {
-      return 'Last seen recently';
-    }
+    final now = DateTime.now();
 
     String two(int n) => n.toString().padLeft(2, '0');
     final h12 = seen.hour % 12 == 0 ? 12 : seen.hour % 12;
-    final period = seen.hour >= 12 ? 'PM' : 'AM';
-    return 'Last seen ${two(seen.day)}/${two(seen.month)}/${seen.year} at $h12:${two(seen.minute)} $period';
+    final period = seen.hour >= 12 ? 'م' : 'ص';
+    final timeStr = '$h12:${two(seen.minute)} $period';
+
+    if (seen.year == now.year && seen.month == now.month && seen.day == now.day) {
+      return 'آخر ظهور اليوم الساعة $timeStr';
+    }
+
+    final yesterday = now.subtract(const Duration(days: 1));
+    if (seen.year == yesterday.year &&
+        seen.month == yesterday.month &&
+        seen.day == yesterday.day) {
+      return 'آخر ظهور أمس الساعة $timeStr';
+    }
+
+    return 'آخر ظهور ${two(seen.day)}/${two(seen.month)}/${seen.year} الساعة $timeStr';
   }
 
   Widget _initialAvatar() {
     return Container(
-      width: 44,
-      height: 44,
+      width: 42,
+      height: 42,
       alignment: Alignment.center,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
-          colors: [Color(0xFF4186F6), Color(0xFF00E6FF)],
+          colors: [Color(0xFF3A3D46), Color(0xFF22242B)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
       ),
       child: Text(
         receiverName.trim().isNotEmpty ? receiverName.trim()[0].toUpperCase() : '?',
-        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }
@@ -645,55 +679,35 @@ class _Header extends StatelessWidget {
     return Stack(
       children: [
         Container(
-          width: 60,
-          height: 60,
-          decoration: const BoxDecoration(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: RadialGradient(colors: [Color(0x3300E6FF), Colors.transparent]),
+            border: Border.all(color: const Color(0x33FFFFFF), width: 1),
           ),
-        ),
-        Positioned(
-          left: 8,
-          top: 8,
-          child: image != null && image.isNotEmpty
-              ? ClipOval(
-                  child: Image.network(
+          child: ClipOval(
+            child: image != null && image.isNotEmpty
+                ? Image.network(
                     image,
-                    width: 44,
-                    height: 44,
+                    width: 42,
+                    height: 42,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _initialAvatar(),
-                  ),
-                )
-              : Container(
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF4186F6), Color(0xFF00E6FF)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                  child: Text(
-                    receiverName.trim().isNotEmpty ? receiverName.trim()[0].toUpperCase() : '?',
-                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ),
+                  )
+                : _initialAvatar(),
+          ),
         ),
         if (isOnline)
           Positioned(
-            bottom: 4,
-            right: 4,
+            bottom: 0,
+            right: 0,
             child: Container(
-              width: 11,
-              height: 11,
+              width: 10,
+              height: 10,
               decoration: BoxDecoration(
-                color: const Color(0xFF22C55E),
+                color: const Color(0xFF34D399),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.black, width: 2),
+                border: Border.all(color: const Color(0xFF141517), width: 2),
               ),
             ),
           ),
@@ -710,17 +724,30 @@ class _HeaderIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('قريباً'), duration: Duration(seconds: 1))),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: const Text('قريباً', style: TextStyle(color: Colors.white)),
+              backgroundColor: const Color(0xFF1E1F24),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              margin: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              duration: const Duration(seconds: 1),
+            ),
+          );
+      },
       child: Container(
-        padding: const EdgeInsets.all(11),
+        width: 38,
+        height: 38,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0x1AFFFFFF),
-          border: Border.all(color: const Color(0x24FFFFFF)),
+          color: const Color(0x0DFFFFFF),
+          border: Border.all(color: const Color(0x1AFFFFFF), width: 1),
         ),
-        child: Icon(icon, color: Colors.white70, size: 22),
+        child: Icon(icon, color: Colors.white70, size: 19),
       ),
     );
   }
