@@ -45,7 +45,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
 
   late ChatCubit _cubit;
-  late Stream> _presenceStream;
+  late Stream<Map<String, dynamic>?> _presenceStream;
   StreamSubscription<String>? _errorsSub;
 
   final ValueNotifier<int> _unread = ValueNotifier<int>(0);
@@ -59,7 +59,7 @@ class _ChatScreenState extends State<ChatScreen> {
         .split('_')
         .firstWhere((id) => id != widget.myUid, orElse: () => '');
     _presenceStream = otherUid.isEmpty
-        ? Stream>.empty()
+        ? Stream<Map<String, dynamic>?>.empty()
         : FirebaseRepo.observeUserPresence(otherUid);
     _errorsSub?.cancel();
     _cubit = ChatCubit(
@@ -442,7 +442,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   data: MediaQuery.of(context).copyWith(
                     textScaler: MediaQuery.of(context).textScaler.clamp(maxScaleFactor: 1.2),
                   ),
-                  child: StreamBuilder>(
+                  child: StreamBuilder<Map<String, dynamic>?>(
                     stream: _presenceStream,
                     builder: (context, snap) {
                       final data = snap.data;
