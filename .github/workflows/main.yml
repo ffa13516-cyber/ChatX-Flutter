@@ -3,11 +3,19 @@ name: Build ChatX Flutter APK
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
+
+# لو عملت push جديد والـ run القديم لسه شغال، يتلغي
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -19,22 +27,45 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Flutter
+        id: flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          cache: true   # cache للـ Flutter SDK (والـ pub cache)
+
+      # cache لـ ~/.gradle (dependencies + build cache)
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      # cache للـ NDK عشان ما يتحملش ويتفك كل مرة
+      - name: Cache Android NDK
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk
+          key: ndk-${{ runner.os }}-${{ steps.flutter.outputs.VERSION }}
+
+      # بدون flutter clean (الـ runner جديد أصلاً) وبدون pub upgrade (بطيء وبيغيّر الـ versions كل مرة)
+      - name: Get Packages
+        run: flutter pub get
+
+      # فحص سريع: أي syntax error يفشّل هنا في أقل من دقيقة بدل ما تستنى Gradle
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Architect Clean Environment & Setup
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           # 1. تنظيف مسارات الأندرويد القديمة وأي مشاريع مؤقتة
           rm -rf android/ temp_project/
-          
-          # 2. بناء مجلد الأندرويد من الصفر في المسار الرئيسي باسم المشروع الصحيح
+
+          # 2. بناء مجلد الأندرويد من الصفر باسم المشروع الصحيح
           flutter create . --org com.chatx --project-name chatx
-          
-          # 3. خطوة استباقية: حقن صلاحية الإنترنت لضمان عمل Firebase
+
+          # 3. حقن صلاحية الإنترنت لضمان عمل Firebase
           sed -i '/<application/i \    <uses-permission android:name="android.permission.INTERNET"/>' android/app/src/main/AndroidManifest.xml
-          
-          # 4. إعداد Google Services بشكل آمن
+
+          # 4. إعداد Google Services
           cd android
           if [ -f "settings.gradle.kts" ]; then
             sed -i '/id("org.jetbrains.kotlin.android")/a \    id("com.google.gms.google-services") version "4.3.15" apply false' settings.gradle.kts
@@ -43,24 +74,17 @@ jobs:
             sed -i '/id "org.jetbrains.kotlin.android"/a \    id "com.google.gms.google-services" version "4.3.15" apply false' settings.gradle
             sed -i '/id "com.android.application"/a \    id "com.google.gms.google-services"' app/build.gradle
           fi
-          
-          # 5. حقن ملف الجيسون الخاص بـ Firebase
+
+          # 5. تفعيل parallel + build cache في Gradle
+          printf '\norg.gradle.caching=true\norg.gradle.parallel=true\n' >> gradle.properties
+
+          # 6. ملف Firebase (عن طريق env عشان أي ' جوه الـ JSON ما يكسرش الـ shell)
           cd ..
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
 
-      - name: Debug File Tree (كشف الملفات الفعلي)
-        run: |
-          echo "=== طباعة هيكل ملفات الـ lib على السيرفر ==="
-          ls -R lib/
-
-      - name: Clean and Get Packages
-        run: |
-          flutter clean
-          flutter pub get
-          flutter pub upgrade
-
+      # arm64 بس: بيبني architecture واحدة بدل 3 (يشتغل على أغلب الموبايلات، مش على emulator x86)
       - name: Build Release APK
-        run: flutter build apk --release --no-tree-shake-icons
+        run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm64
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
