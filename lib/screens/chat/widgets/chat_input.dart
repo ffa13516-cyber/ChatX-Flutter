@@ -18,9 +18,40 @@ class _Style {
   static const Color attachContentColor = Colors.white60;
 
   static const double borderRadius = 28.0;
+  static const double horizontalOuterPadding = 10.0;
   static const double compactVerticalPadding = 8.0;
   static const double barHorizontalPadding = 8.0;
   static const double thinBorderWidth = 0.5;
+
+  // Shared glassmorphic surface parity (Input Bar + Emoji Panel)
+  static const double glassBlurSigma = 30.0;
+  static const double glassGradientStartOpacity = 0.10;
+  static const double glassGradientEndOpacity = 0.03;
+  static const double glassBorderOpacity = 0.08;
+
+  static ImageFilter get glassBlurFilter => ImageFilter.blur(
+        sigmaX: glassBlurSigma,
+        sigmaY: glassBlurSigma,
+      );
+
+  static BoxDecoration glassSurfaceDecoration({
+    double radius = borderRadius,
+  }) =>
+      BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withOpacity(glassGradientStartOpacity),
+            Colors.white.withOpacity(glassGradientEndOpacity),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: Colors.white.withOpacity(glassBorderOpacity),
+          width: thinBorderWidth,
+        ),
+      );
 
   static const double controlHeight = 40.0;
   static const double controlRadius = controlHeight / 2;
@@ -46,7 +77,30 @@ class _Style {
   static const double emojiActiveSurfaceOpacity = 0.16;
   static const double emojiActiveBorderOpacity = 0.30;
 
+  // Emoji panel metrics & styling
+  static const double emojiPanelRadius = borderRadius;
+  static const double emojiPanelDefaultHeight = 270.0;
+  static const double emojiPanelMinHeight = 240.0;
+  static const double emojiPanelMaxHeight = 340.0;
+  static const double keyboardCaptureMinInset = 120.0;
+  static const double emojiPanelBottomSpacing = 10.0;
+  static const double emojiPanelInnerPadding = 12.0;
+
+  static const int emojiGridColumns = 8;
+  static const int emojiRecentCap = 16;
+  static const double emojiGridSpacing = 4.0;
+  static const double emojiGlyphSize = 19.5;
+  static const double emojiCellRadius = 10.0;
+  static const double emojiPressScale = 0.86;
+  static const double emojiPressSurfaceOpacity = 0.10;
+  static const double emojiSectionLabelSize = 11.5;
+  static const double emojiSectionLabelOpacity = 0.45;
+  static const double emojiSeparatorOpacity = 0.06;
+
   static const Duration switchDuration = Duration(milliseconds: 200);
+  static const Duration emojiPanelOpenDuration = Duration(milliseconds: 220);
+  static const Duration emojiPanelCloseDuration = Duration(milliseconds: 180);
+  static const Duration emojiPressDuration = Duration(milliseconds: 90);
 }
 
 class ChatInput extends StatefulWidget {
@@ -75,6 +129,9 @@ class ChatInput extends StatefulWidget {
 }
 
 class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMixin {
+  static double _sessionKeyboardHeight = _Style.emojiPanelDefaultHeight;
+  static final List<String> _sessionRecentEmojis = <String>[];
+
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
 
@@ -83,6 +140,8 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
 
   bool _hasText = false;
   bool _showEmoji = false;
+  double _keyboardHeight = _sessionKeyboardHeight;
+  double _lastViewInset = 0.0;
 
   @override
   void initState() {
@@ -166,9 +225,49 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
     }
   }
 
+  void _onEmojiSelected(String emoji) {
+    final text = _controller.text;
+    final selection = _controller.selection;
+
+    if (selection.start >= 0 && selection.end >= 0) {
+      final newText = text.replaceRange(selection.start, selection.end, emoji);
+      _controller.value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(
+          offset: selection.start + emoji.length, // UTF-16 units مش graphemes
+        ),
+      );
+    } else {
+      _controller.text = text + emoji;
+    }
+
+    setState(() {
+      _sessionRecentEmojis.remove(emoji);
+      _sessionRecentEmojis.insert(0, emoji);
+      if (_sessionRecentEmojis.length > _Style.emojiRecentCap) {
+        _sessionRecentEmojis.removeRange(
+          _Style.emojiRecentCap,
+          _sessionRecentEmojis.length,
+        );
+      }
+    });
+  }
+
   // --- Build ---
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (!_showEmoji &&
+        bottomInset >= _lastViewInset &&
+        bottomInset >= _Style.keyboardCaptureMinInset) {
+      final clampedHeight = bottomInset
+          .clamp(_Style.emojiPanelMinHeight, _Style.emojiPanelMaxHeight)
+          .toDouble();
+      _keyboardHeight = clampedHeight;
+      _sessionKeyboardHeight = clampedHeight;
+    }
+    _lastViewInset = bottomInset;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -179,31 +278,22 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
           ),
 
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+          padding: const EdgeInsets.fromLTRB(
+            _Style.horizontalOuterPadding,
+            12,
+            _Style.horizontalOuterPadding,
+            12,
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(_Style.borderRadius),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+              filter: _Style.glassBlurFilter,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: _Style.barHorizontalPadding,
                   vertical: _Style.compactVerticalPadding,
                 ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(_Style.borderRadius),
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withOpacity(0.10),
-                      Colors.white.withOpacity(0.03),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withOpacity(0.08),
-                    width: _Style.thinBorderWidth,
-                  ),
-                ),
+                decoration: _Style.glassSurfaceDecoration(),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -230,25 +320,35 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
           ),
         ),
 
-        if (_showEmoji)
-          _EmojiPanelWidget(
-            onEmojiSelected: (emoji) {
-              final text = _controller.text;
-              final selection = _controller.selection;
-
-              if (selection.start >= 0 && selection.end >= 0) {
-                final newText = text.replaceRange(selection.start, selection.end, emoji);
-                _controller.value = TextEditingValue(
-                  text: newText,
-                  selection: TextSelection.collapsed(
-                    offset: selection.start + emoji.length, // UTF-16 units مش graphemes
-                  ),
-                );
-              } else {
-                _controller.text = text + emoji;
-              }
-            },
+        AnimatedSwitcher(
+          duration: _Style.emojiPanelOpenDuration,
+          reverseDuration: _Style.emojiPanelCloseDuration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              ...previousChildren,
+              if (currentChild != null) currentChild,
+            ],
           ),
+          transitionBuilder: (child, animation) => SizeTransition(
+            sizeFactor: animation,
+            axisAlignment: -1.0,
+            child: FadeTransition(
+              opacity: animation,
+              child: child,
+            ),
+          ),
+          child: _showEmoji
+              ? _EmojiPanelWidget(
+                  key: const ValueKey('emoji_panel_open'),
+                  height: _keyboardHeight,
+                  recentEmojis: List<String>.unmodifiable(_sessionRecentEmojis),
+                  onEmojiSelected: _onEmojiSelected,
+                )
+              : const SizedBox.shrink(key: ValueKey('emoji_panel_closed')),
+        ),
       ],
     );
   }
@@ -590,53 +690,255 @@ class _AttachButtonWidget extends StatelessWidget {
 
 // --- Emoji Panel ---
 class _EmojiPanelWidget extends StatelessWidget {
-  final Function(String emoji) onEmojiSelected;
+  final double height;
+  final List<String> recentEmojis;
+  final ValueChanged<String> onEmojiSelected;
 
-  const _EmojiPanelWidget({required this.onEmojiSelected});
+  const _EmojiPanelWidget({
+    super.key,
+    required this.height,
+    required this.recentEmojis,
+    required this.onEmojiSelected,
+  });
 
-  static const _quickEmojis = [
-    '😀', '😂', '😍', '😭', '🤩', '😎', '🥳', '😢',
-    '😊', '👍', '👎', '❤️', '🔥', '🎉', '✨', '💯',
-    '🤔', '😋', '🙄', '🙏', '🤝', '💪', '👀', '🤫',
+  static const SliverGridDelegateWithFixedCrossAxisCount _gridDelegate =
+      SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: _Style.emojiGridColumns,
+    mainAxisSpacing: _Style.emojiGridSpacing,
+    crossAxisSpacing: _Style.emojiGridSpacing,
+    childAspectRatio: 1.0,
+  );
+
+  static const List<String> _emojiCatalog = [
+    // Smileys & Expressions
+    '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
+    '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
+    '😘', '😗', '😚', '🥲', '😋', '😛', '😜', '🤪',
+    '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨',
+    '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '😌',
+    '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
+    '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠',
+    '🥳', '🥸', '😎', '🤓', '🧐', '😕', '😟', '😮',
+    '😯', '😲', '😳', '🥺', '😨', '😰', '😥', '😢',
+    '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫',
+    '🥱', '😤', '😡', '😠', '🤬', '😈', '💀', '🤡',
+    '👻', '👽', '🤖', '💩', '🙈', '🙉', '🙊', '👀',
+    // Gestures & People
+    '👋', '🤚', '✋', '👌', '🤌', '🤏', '✌️', '🤞',
+    '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️',
+    '👍', '👎', '✊', '👊', '👏', '🙌', '🫶', '👐',
+    '🤝', '🙏', '✍️', '💪', '🧠', '🫂', '🫡', '🥹',
+    // Hearts & Symbols
+    '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
+    '🤎', '💔', '❤️‍🔥', '💕', '💞', '💓', '💗', '💖',
+    '💘', '💝', '🔥', '✨', '⭐', '🌟', '💫', '⚡',
+    '💯', '💢', '💥', '💦', '💤', '✅', '❌', '❗',
+    // Celebrations, Nature & Animals
+    '🎉', '🎊', '🎈', '🎁', '🏆', '🥇', '🎯', '🎵',
+    '☀️', '🌙', '🌈', '☁️', '❄️', '🌸', '🌹', '🍀',
+    '🐶', '🐱', '🦊', '🐻', '🐼', '🦁', '🦋', '🐝',
+    // Food, Travel & Objects
+    '☕', '🍵', '🍕', '🍔', '🍟', '🍰', '🍫', '🍎',
+    '🚀', '✈️', '🚗', '🏠', '📱', '💻', '📷', '⏰',
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 220,
-      decoration: const BoxDecoration(
-        color: Colors.transparent,
-      ),
-      child: Column(
-        children: [
-          Container(
-            margin: const EdgeInsets.only(top: 8, bottom: 8),
-            width: 32,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 8,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-              ),
-              itemCount: _quickEmojis.length,
-              itemBuilder: (_, i) => GestureDetector(
-                onTap: () => onEmojiSelected(_quickEmojis[i]),
-                behavior: HitTestBehavior.opaque,
-                child: Center(
-                  child: Text(_quickEmojis[i], style: const TextStyle(fontSize: 24)),
+    final hasRecent = recentEmojis.isNotEmpty;
+
+    return SafeArea(
+      top: false,
+      left: false,
+      right: false,
+      minimum: const EdgeInsets.only(bottom: _Style.emojiPanelBottomSpacing),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: _Style.horizontalOuterPadding,
+        ),
+        child: SizedBox(
+          height: height,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_Style.emojiPanelRadius),
+            child: BackdropFilter(
+              filter: _Style.glassBlurFilter,
+              child: Container(
+                decoration: _Style.glassSurfaceDecoration(
+                  radius: _Style.emojiPanelRadius,
+                ),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  removeBottom: true,
+                  child: CustomScrollView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    slivers: [
+                      if (hasRecent) ...[
+                        const SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            _Style.emojiPanelInnerPadding,
+                            14,
+                            _Style.emojiPanelInnerPadding,
+                            6,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: _EmojiSectionHeader(title: 'Recent'),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _Style.emojiPanelInnerPadding,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate: _gridDelegate,
+                            delegate: SliverChildBuilderDelegate(
+                              (_, index) {
+                                final emoji = recentEmojis[index];
+                                return _EmojiCellWidget(
+                                  key: ValueKey('recent_$emoji'),
+                                  emoji: emoji,
+                                  onTap: () => onEmojiSelected(emoji),
+                                );
+                              },
+                              childCount: recentEmojis.length,
+                            ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            _Style.emojiPanelInnerPadding,
+                            10,
+                            _Style.emojiPanelInnerPadding,
+                            2,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Container(
+                              height: _Style.thinBorderWidth,
+                              color: Colors.white.withOpacity(
+                                _Style.emojiSeparatorOpacity,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          _Style.emojiPanelInnerPadding,
+                          hasRecent ? 8 : 14,
+                          _Style.emojiPanelInnerPadding,
+                          6,
+                        ),
+                        sliver: const SliverToBoxAdapter(
+                          child: _EmojiSectionHeader(title: 'All Emojis'),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(
+                          _Style.emojiPanelInnerPadding,
+                          0,
+                          _Style.emojiPanelInnerPadding,
+                          14,
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate: _gridDelegate,
+                          delegate: SliverChildBuilderDelegate(
+                            (_, index) {
+                              final emoji = _emojiCatalog[index];
+                              return _EmojiCellWidget(
+                                key: ValueKey('all_$emoji'),
+                                emoji: emoji,
+                                onTap: () => onEmojiSelected(emoji),
+                              );
+                            },
+                            childCount: _emojiCatalog.length,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmojiSectionHeader extends StatelessWidget {
+  final String title;
+
+  const _EmojiSectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: Colors.white.withOpacity(_Style.emojiSectionLabelOpacity),
+        fontSize: _Style.emojiSectionLabelSize,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.3,
+        height: 1.2,
+      ),
+    );
+  }
+}
+
+class _EmojiCellWidget extends StatefulWidget {
+  final String emoji;
+  final VoidCallback onTap;
+
+  const _EmojiCellWidget({
+    super.key,
+    required this.emoji,
+    required this.onTap,
+  });
+
+  @override
+  State<_EmojiCellWidget> createState() => _EmojiCellWidgetState();
+}
+
+class _EmojiCellWidgetState extends State<_EmojiCellWidget> {
+  bool _isPressed = false;
+
+  void _setPressed(bool value) {
+    if (_isPressed == value) return;
+    setState(() => _isPressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedContainer(
+        duration: _Style.emojiPressDuration,
+        curve: Curves.easeOut,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(_Style.emojiCellRadius),
+          color: _isPressed
+              ? Colors.white.withOpacity(_Style.emojiPressSurfaceOpacity)
+              : Colors.transparent,
+        ),
+        child: AnimatedScale(
+          scale: _isPressed ? _Style.emojiPressScale : 1.0,
+          duration: _Style.emojiPressDuration,
+          curve: Curves.easeOut,
+          child: Text(
+            widget.emoji,
+            style: const TextStyle(
+              fontSize: _Style.emojiGlyphSize,
+              height: 1.15,
+            ),
+          ),
+        ),
       ),
     );
   }
