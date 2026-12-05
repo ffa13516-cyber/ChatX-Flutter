@@ -14,7 +14,70 @@ import 'package:chatx/screens/chat/widgets/chat_bubble.dart';
 import 'package:chatx/screens/chat/cubit/chat_cubit.dart';
 import 'package:chatx/repositories/firebase_repo.dart';
 
-const double _kHeaderHeight = 86.0;
+class _HeaderMetrics {
+  final double totalHeight;
+  final double outerHorizontalPadding;
+  final double outerVerticalPadding;
+  final double innerHorizontalPadding;
+  final double borderRadius;
+  final double avatarSize;
+  final double avatarInitialFontSize;
+  final double onlineDotSize;
+  final double nameFontSize;
+  final double statusFontSize;
+  final double textGap;
+  final double avatarTextGap;
+  final double actionButtonSize;
+  final double actionIconSize;
+  final double actionGap;
+
+  const _HeaderMetrics({
+    required this.totalHeight,
+    required this.outerHorizontalPadding,
+    required this.outerVerticalPadding,
+    required this.innerHorizontalPadding,
+    required this.borderRadius,
+    required this.avatarSize,
+    required this.avatarInitialFontSize,
+    required this.onlineDotSize,
+    required this.nameFontSize,
+    required this.statusFontSize,
+    required this.textGap,
+    required this.avatarTextGap,
+    required this.actionButtonSize,
+    required this.actionIconSize,
+    required this.actionGap,
+  });
+
+  factory _HeaderMetrics.fromSize(Size size) {
+    final double widthScale = size.shortestSide / 390.0;
+    final double heightScale = size.height / 640.0;
+    final double scale = (widthScale < heightScale ? widthScale : heightScale)
+        .clamp(0.85, 1.16)
+        .toDouble();
+
+    return _HeaderMetrics(
+      totalHeight: _scaled(76.0, scale, 64.0, 88.0),
+      outerHorizontalPadding: _scaled(10.0, scale, 8.0, 14.0),
+      outerVerticalPadding: _scaled(6.0, scale, 4.0, 8.0),
+      innerHorizontalPadding: _scaled(12.0, scale, 10.0, 16.0),
+      borderRadius: _scaled(28.0, scale, 22.0, 32.0),
+      avatarSize: _scaled(42.0, scale, 36.0, 48.0),
+      avatarInitialFontSize: _scaled(16.0, scale, 14.0, 18.0),
+      onlineDotSize: _scaled(10.0, scale, 8.5, 12.0),
+      nameFontSize: _scaled(15.0, scale, 13.5, 17.0),
+      statusFontSize: _scaled(11.0, scale, 10.0, 12.5),
+      textGap: _scaled(2.0, scale, 1.5, 3.0),
+      avatarTextGap: _scaled(12.0, scale, 9.0, 14.0),
+      actionButtonSize: _scaled(38.0, scale, 34.0, 44.0),
+      actionIconSize: _scaled(19.0, scale, 17.0, 22.0),
+      actionGap: _scaled(8.0, scale, 6.0, 10.0),
+    );
+  }
+
+  static double _scaled(double base, double factor, double min, double max) =>
+      (base * factor).clamp(min, max).toDouble();
+}
 
 class ChatScreen extends StatefulWidget {
   final String chatId;
@@ -42,10 +105,11 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final ItemScrollController _itemScrollController = ItemScrollController();
-  final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
+  final ItemPositionsListener _itemPositionsListener =
+      ItemPositionsListener.create();
 
   late ChatCubit _cubit;
-  late Stream<Map<String, dynamic>?> _presenceStream;
+  late Stream?> _presenceStream;
   StreamSubscription<String>? _errorsSub;
 
   final ValueNotifier<int> _unread = ValueNotifier<int>(0);
@@ -59,7 +123,7 @@ class _ChatScreenState extends State<ChatScreen> {
         .split('_')
         .firstWhere((id) => id != widget.myUid, orElse: () => '');
     _presenceStream = otherUid.isEmpty
-        ? Stream<Map<String, dynamic>?>.empty()
+        ? Stream?>.empty()
         : FirebaseRepo.observeUserPresence(otherUid);
     _errorsSub?.cancel();
     _cubit = ChatCubit(
@@ -111,9 +175,10 @@ class _ChatScreenState extends State<ChatScreen> {
   void _onSwipeCancel() => _swipeDx = 0;
 
   void _onSwipeEnd(DragEndDetails details) {
-    final double width = MediaQuery.of(context).size.width;
+    final double width = MediaQuery.sizeOf(context).width;
     final double velocity = details.primaryVelocity ?? 0;
-    final bool shouldExit = _swipeDx > width * 0.25 || (_swipeDx > 60 && velocity > 700);
+    final bool shouldExit =
+        _swipeDx > width * 0.25 || (_swipeDx > 60 && velocity > 700);
     _swipeDx = 0;
 
     if (shouldExit) {
@@ -225,7 +290,11 @@ class _ChatScreenState extends State<ChatScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'حذف الرسالة',
-          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         content: const Text(
           'هل أنت متأكد من رغبتك في حذف هذه الرسالة؟',
@@ -243,7 +312,10 @@ class _ChatScreenState extends State<ChatScreen> {
             },
             child: const Text(
               'حذف',
-              style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.redAccent,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -287,8 +359,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final double topInset = MediaQuery.of(context).padding.top;
-    final double headerTotal = topInset + _kHeaderHeight;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final double topInset = MediaQuery.paddingOf(context).top;
+    final _HeaderMetrics headerMetrics = _HeaderMetrics.fromSize(screenSize);
+    final double headerTotal = topInset + headerMetrics.totalHeight;
 
     return BlocProvider.value(
       value: _cubit,
@@ -313,7 +387,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (state is ChatLoaded && state.messages.isNotEmpty) {
                   if (state.messages.first.isMe || _isNearBottom()) {
                     _unread.value = 0;
-                    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+                    WidgetsBinding.instance
+                        .addPostFrameCallback((_) => _scrollToBottom());
                   } else {
                     _unread.value++;
                   }
@@ -321,11 +396,15 @@ class _ChatScreenState extends State<ChatScreen> {
               },
               builder: (context, state) {
                 final List<Message> messages = _messagesOf(state);
-                final Message? replyingTo = state is ChatLoaded ? state.replyingTo : null;
+                final Message? replyingTo =
+                    state is ChatLoaded ? state.replyingTo : null;
                 final cubit = context.read<ChatCubit>();
-                final bool isLoading = state is ChatLoading || state is ChatInitial;
-                final bool isFatalError = state is ChatError && state.isFatal && messages.isEmpty;
-                final bool showBanner = state is ChatError && state.isFatal && messages.isNotEmpty;
+                final bool isLoading =
+                    state is ChatLoading || state is ChatInitial;
+                final bool isFatalError =
+                    state is ChatError && state.isFatal && messages.isEmpty;
+                final bool showBanner =
+                    state is ChatError && state.isFatal && messages.isNotEmpty;
 
                 final Widget content;
                 if (isLoading) {
@@ -353,7 +432,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       final msg = messages[index];
                       final bool isNewest = index == 0;
                       final bool isOldest = index == messages.length - 1;
-                      final bool showDate = isOldest || !_isSameDay(messages[index + 1].time, msg.time);
+                      final bool showDate = isOldest ||
+                          !_isSameDay(messages[index + 1].time, msg.time);
                       return Padding(
                         padding: EdgeInsets.only(
                           top: isOldest ? headerTotal + 24 : 14,
@@ -362,11 +442,15 @@ class _ChatScreenState extends State<ChatScreen> {
                         child: _withDateHeader(
                           showDate ? msg.time : null,
                           ChatBubble(
-                            key: ValueKey(msg.id ?? 'tmp_${msg.time.microsecondsSinceEpoch}'),
+                            key: ValueKey(
+                              msg.id ?? 'tmp_${msg.time.microsecondsSinceEpoch}',
+                            ),
                             message: msg,
                             onReply: cubit.setReply,
-                            onTapReply: (replyId) => _scrollToMessage(replyId, messages),
-                            isHighlighted: msg.id != null && msg.id == _highlightedMessageId,
+                            onTapReply: (replyId) =>
+                                _scrollToMessage(replyId, messages),
+                            isHighlighted:
+                                msg.id != null && msg.id == _highlightedMessageId,
                             onEdit: () => _showEditDialog(msg),
                             onDelete: () => _showDeleteDialog(context, msg.id),
                             onReact: (emoji) => cubit.addReaction(msg.id, emoji),
@@ -438,26 +522,35 @@ class _ChatScreenState extends State<ChatScreen> {
               right: 0,
               child: SafeArea(
                 bottom: false,
-                child: MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: MediaQuery.of(context).textScaler.clamp(maxScaleFactor: 1.2),
-                  ),
-                  child: StreamBuilder<Map<String, dynamic>?>(
-                    stream: _presenceStream,
-                    builder: (context, snap) {
-                      final data = snap.data;
-                      final online =
-                          data != null ? data['isOnline'] == true : widget.isOnline;
-                      final rawSeen = data?['lastSeen'];
-                      return _Header(
-                        receiverName: widget.receiverName,
-                        receiverImage: widget.receiverImage,
-                        isOnline: online,
-                        lastSeen: rawSeen is int ? rawSeen : null,
-                        onTap: widget.onHeaderTap,
-                      );
-                    },
-                  ),
+                child: Builder(
+                  builder: (headerContext) {
+                    final MediaQueryData mediaQuery =
+                        MediaQuery.of(headerContext);
+                    return MediaQuery(
+                      data: mediaQuery.copyWith(
+                        textScaler:
+                            mediaQuery.textScaler.clamp(maxScaleFactor: 1.2),
+                      ),
+                      child: StreamBuilder?>(
+                        stream: _presenceStream,
+                        builder: (context, snap) {
+                          final data = snap.data;
+                          final online = data != null
+                              ? data['isOnline'] == true
+                              : widget.isOnline;
+                          final rawSeen = data?['lastSeen'];
+                          return _Header(
+                            metrics: headerMetrics,
+                            receiverName: widget.receiverName,
+                            receiverImage: widget.receiverImage,
+                            isOnline: online,
+                            lastSeen: rawSeen is int ? rawSeen : null,
+                            onTap: widget.onHeaderTap,
+                          );
+                        },
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -476,7 +569,10 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             Icon(Icons.chat_bubble_outline_rounded, color: Colors.white12, size: 56),
             SizedBox(height: 12),
-            Text('ابدأ المحادثة الآن 👋', style: TextStyle(color: Colors.white24, fontSize: 15)),
+            Text(
+              'ابدأ المحادثة الآن 👋',
+              style: TextStyle(color: Colors.white24, fontSize: 15),
+            ),
           ],
         ),
       ),
@@ -492,11 +588,20 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             const Icon(Icons.wifi_off_rounded, color: Colors.white24, size: 56),
             const SizedBox(height: 12),
-            const Text('تعذّر تحميل الرسائل', style: TextStyle(color: Colors.white54, fontSize: 15)),
+            const Text(
+              'تعذّر تحميل الرسائل',
+              style: TextStyle(color: Colors.white54, fontSize: 15),
+            ),
             const SizedBox(height: 8),
             TextButton(
               onPressed: onRetry,
-              child: const Text('إعادة المحاولة', style: TextStyle(color: Color(0xFF4186F6), fontWeight: FontWeight.bold)),
+              child: const Text(
+                'إعادة المحاولة',
+                style: TextStyle(
+                  color: Color(0xFF4186F6),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),
@@ -506,6 +611,12 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _Header extends StatelessWidget {
+  static final ImageFilter _glassBlurFilter = ImageFilter.blur(
+    sigmaX: 30.0,
+    sigmaY: 30.0,
+  );
+
+  final _HeaderMetrics metrics;
   final String receiverName;
   final String? receiverImage;
   final bool isOnline;
@@ -513,7 +624,7 @@ class _Header extends StatelessWidget {
   final VoidCallback? onTap;
 
   const _Header({
-    super.key,
+    required this.metrics,
     required this.receiverName,
     this.receiverImage,
     this.isOnline = false,
@@ -524,36 +635,38 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? status = _statusText();
+    final BorderRadius radius = BorderRadius.circular(metrics.borderRadius);
 
     return RepaintBoundary(
       child: SizedBox(
-        height: _kHeaderHeight,
+        height: metrics.totalHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: metrics.outerHorizontalPadding,
+            vertical: metrics.outerVerticalPadding,
+          ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: radius,
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
+              filter: _glassBlurFilter,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: EdgeInsets.symmetric(
+                  horizontal: metrics.innerHorizontalPadding,
+                ),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: radius,
                   gradient: const LinearGradient(
-                    colors: [Color(0x8C1A1B1E), Color(0x4C0F1012)],
+                    colors: [
+                      Color(0x1AFFFFFF),
+                      Color(0x08FFFFFF),
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   border: Border.all(
-                    color: const Color(0x1FFFFFFF),
-                    width: 1,
+                    color: const Color(0x14FFFFFF),
+                    width: 0.5,
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -566,7 +679,7 @@ class _Header extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             _buildAvatar(),
-                            const SizedBox(width: 12),
+                            SizedBox(width: metrics.avatarTextGap),
                             Expanded(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -574,9 +687,9 @@ class _Header extends StatelessWidget {
                                 children: [
                                   Text(
                                     receiverName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 15,
+                                      fontSize: metrics.nameFontSize,
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 0.2,
                                     ),
@@ -584,7 +697,7 @@ class _Header extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   if (status != null) ...[
-                                    const SizedBox(height: 2),
+                                    SizedBox(height: metrics.textGap),
                                     AnimatedSwitcher(
                                       duration: const Duration(milliseconds: 250),
                                       child: Text(
@@ -596,7 +709,7 @@ class _Header extends StatelessWidget {
                                           color: isOnline
                                               ? const Color(0xFF34D399)
                                               : Colors.white54,
-                                          fontSize: 11,
+                                          fontSize: metrics.statusFontSize,
                                           fontWeight: FontWeight.w400,
                                         ),
                                       ),
@@ -609,10 +722,18 @@ class _Header extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const _HeaderIcon(icon: Icons.videocam_outlined),
-                    const SizedBox(width: 8),
-                    const _HeaderIcon(icon: Icons.call_outlined),
+                    SizedBox(width: metrics.actionGap),
+                    _HeaderIcon(
+                      icon: Icons.videocam_outlined,
+                      size: metrics.actionButtonSize,
+                      iconSize: metrics.actionIconSize,
+                    ),
+                    SizedBox(width: metrics.actionGap),
+                    _HeaderIcon(
+                      icon: Icons.call_outlined,
+                      size: metrics.actionButtonSize,
+                      iconSize: metrics.actionIconSize,
+                    ),
                   ],
                 ),
               ),
@@ -652,8 +773,8 @@ class _Header extends StatelessWidget {
 
   Widget _initialAvatar() {
     return Container(
-      width: 42,
-      height: 42,
+      width: metrics.avatarSize,
+      height: metrics.avatarSize,
       alignment: Alignment.center,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
@@ -665,9 +786,9 @@ class _Header extends StatelessWidget {
       ),
       child: Text(
         receiverName.trim().isNotEmpty ? receiverName.trim()[0].toUpperCase() : '?',
-        style: const TextStyle(
+        style: TextStyle(
           color: Colors.white,
-          fontSize: 16,
+          fontSize: metrics.avatarInitialFontSize,
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -679,18 +800,21 @@ class _Header extends StatelessWidget {
     return Stack(
       children: [
         Container(
-          width: 42,
-          height: 42,
+          width: metrics.avatarSize,
+          height: metrics.avatarSize,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0x33FFFFFF), width: 1),
+            border: Border.all(
+              color: const Color(0x1FFFFFFF),
+              width: 0.5,
+            ),
           ),
           child: ClipOval(
             child: image != null && image.isNotEmpty
                 ? Image.network(
                     image,
-                    width: 42,
-                    height: 42,
+                    width: metrics.avatarSize,
+                    height: metrics.avatarSize,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _initialAvatar(),
                   )
@@ -702,12 +826,15 @@ class _Header extends StatelessWidget {
             bottom: 0,
             right: 0,
             child: Container(
-              width: 10,
-              height: 10,
+              width: metrics.onlineDotSize,
+              height: metrics.onlineDotSize,
               decoration: BoxDecoration(
                 color: const Color(0xFF34D399),
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF141517), width: 2),
+                border: Border.all(
+                  color: const Color(0xFF141517),
+                  width: 0.5,
+                ),
               ),
             ),
           ),
@@ -718,7 +845,14 @@ class _Header extends StatelessWidget {
 
 class _HeaderIcon extends StatelessWidget {
   final IconData icon;
-  const _HeaderIcon({required this.icon});
+  final double size;
+  final double iconSize;
+
+  const _HeaderIcon({
+    required this.icon,
+    required this.size,
+    required this.iconSize,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -740,14 +874,18 @@ class _HeaderIcon extends StatelessWidget {
           );
       },
       child: Container(
-        width: 38,
-        height: 38,
+        width: size,
+        height: size,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0x0DFFFFFF),
-          border: Border.all(color: const Color(0x1AFFFFFF), width: 1),
+          color: const Color(0x14FFFFFF),
+          border: Border.all(
+            color: const Color(0x1FFFFFFF),
+            width: 0.5,
+          ),
         ),
-        child: Icon(icon, color: Colors.white70, size: 19),
+        child: Icon(icon, color: Colors.white70, size: iconSize),
       ),
     );
   }
@@ -794,7 +932,14 @@ class _EditDialogState extends State<_EditDialog> {
     return AlertDialog(
       backgroundColor: const Color(0xFF1E1E1E),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text('تعديل الرسالة', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+      title: const Text(
+        'تعديل الرسالة',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
       content: TextField(
         controller: _controller,
         autofocus: true,
@@ -804,8 +949,11 @@ class _EditDialogState extends State<_EditDialog> {
         decoration: const InputDecoration(
           hintText: 'تعديل النص...',
           hintStyle: TextStyle(color: Colors.white38),
-          enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
-          focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF4186F6))),
+          enabledBorder:
+              UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+          focusedBorder: UnderlineInputBorder(
+            borderSide: BorderSide(color: Color(0xFF4186F6)),
+          ),
         ),
       ),
       actions: [
@@ -815,7 +963,13 @@ class _EditDialogState extends State<_EditDialog> {
         ),
         TextButton(
           onPressed: _save,
-          child: const Text('حفظ', style: TextStyle(color: Color(0xFF4186F6), fontWeight: FontWeight.bold)),
+          child: const Text(
+            'حفظ',
+            style: TextStyle(
+              color: Color(0xFF4186F6),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ),
       ],
     );
@@ -837,7 +991,10 @@ class _DateSeparator extends StatelessWidget {
             color: const Color(0x33000000),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
         ),
       ),
     );
