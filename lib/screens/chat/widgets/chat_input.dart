@@ -1,41 +1,47 @@
 // ============================================================
-// chat_input.dart — ChatX Obsidian & Champagne Luxury Input Bar
+// chat_input.dart — ChatX Geometric Pill-Morph Input Bar
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:chatx/screens/chat/models/message_model.dart';
 
-// ── Quiet Luxury Palette & Metrics ──────────────────────────
-class _Luxury {
-  // Obsidian Matte Surfaces
-  static const Color surfaceTop = Color(0xFF18191F);
-  static const Color surfaceBottom = Color(0xFF101115);
-  static const Color buttonSurface = Color(0xFF1C1E26);
-  static const Color panelSurface = Color(0xFF0E0F13);
+// ── Geometric Dark Palette & Metrics ────────────────────────
+class _GeoStyle {
+  // Surfaces
+  static const Color outerShell = Color(0xFF13151A);
+  static const Color innerCapsule = Color(0xFF1C1F27);
+  static const Color innerCapsuleFocused = Color(0xFF20242E);
+  static const Color panelSurface = Color(0xFF101217);
 
-  // Champagne Gold & Warm Platinum
-  static const Color gold = Color(0xFFC9A96E);
-  static const Color goldLight = Color(0xFFE6CE9E);
-  static const Color goldDeep = Color(0xFFA28046);
-  static const Color onGold = Color(0xFF0E0F13);
+  // Borders & Dividers
+  static const Color outerBorderIdle = Color(0xFF222631);
+  static const Color outerBorderFocused = Color(0xFF313847);
+  static const Color innerBorderIdle = Color(0xFF282D3A);
+  static const Color innerBorderFocused = Color(0x5522C55E);
+  static const Color slotDivider = Color(0xFF2F3544);
+
+  // Send Green Accent
+  static const Color greenLight = Color(0xFF2AD167);
+  static const Color greenDeep = Color(0xFF16A34A);
+  static const Color greenAccent = Color(0xFF22C55E);
+  static const Color greenGlow = Color(0x4522C55E);
 
   // Typography & Icons
-  static const Color textPrimary = Color(0xFFF2EFE9);
-  static const Color textSecondary = Color(0xFFA3A098);
-  static const Color textHint = Color(0xFF6B6964);
-  static const Color iconIdle = Color(0xFF9E9B93);
+  static const Color textPrimary = Color(0xFFF3F4F6);
+  static const Color textSecondary = Color(0xFF9CA3AF);
+  static const Color textHint = Color(0xFF6B7280);
+  static const Color iconIdle = Color(0xFFB5BCC9);
 
-  // Hairline Borders & Glows
-  static const Color borderIdle = Color(0x18FFFFFF);
-  static const Color borderFocused = Color(0x66C9A96E);
-  static const Color buttonBorder = Color(0x14FFFFFF);
-  static const Color goldGlow = Color(0x28C9A96E);
-  static const Color deepShadow = Color(0x73000000);
+  // Shadow
+  static const Color shellShadow = Color(0x66000000);
 
   // Geometry
-  static const double composerRadius = 26.0;
-  static const double actionSize = 38.0;
+  static const double outerRadius = 28.0;
+  static const double unitHeight = 42.0;
+  static const double unitRadius = 21.0;
+  static const double dualCapsuleWidth = 86.0;
+  static const double sendCapsuleWidth = 46.0;
   static const double inputFontSize = 15.0;
 }
 
@@ -75,7 +81,6 @@ class _ChatInputState extends State<ChatInput> {
   @override
   void initState() {
     super.initState();
-    // المسودة لازم تتحط قبل addListener عشان منعملش setState جوه initState.
     _controller.text = widget.initialDraft;
     _hasText = _controller.text.trim().isNotEmpty;
 
@@ -83,7 +88,6 @@ class _ChatInputState extends State<ChatInput> {
     _focusNode.addListener(_onFocusChanged);
   }
 
-  /// لو الكيبورد فتح: حدّث حالة التركيز واقفل لوحة الإيموجي.
   void _onFocusChanged() {
     final focused = _focusNode.hasFocus;
     final closeEmoji = focused && _showEmoji;
@@ -118,15 +122,12 @@ class _ChatInputState extends State<ChatInput> {
 
     HapticFeedback.lightImpact();
 
-    // الجزء المتزامن من onSend بيلقط الـ reply الحالي قبل ما يتمسح.
     final pending = widget.onSend(text, widget.replyMessage?.id);
 
     _controller.clear();
-    // مفيش requestFocus لو لوحة الإيموجي مفتوحة (كان بيفتح الكيبورد فوقها).
     if (!_showEmoji) _focusNode.requestFocus();
 
     final ok = await pending;
-    // لو الإرسال فشل: رجّع النص (إلا لو المستخدم بدأ يكتب حاجة تانية).
     if (!ok && mounted && _controller.text.isEmpty) {
       _controller.value = TextEditingValue(
         text: text,
@@ -155,7 +156,7 @@ class _ChatInputState extends State<ChatInput> {
       _controller.value = TextEditingValue(
         text: newText,
         selection: TextSelection.collapsed(
-          offset: selection.start + emoji.length, // UTF-16 units مش graphemes
+          offset: selection.start + emoji.length,
         ),
       );
     } else {
@@ -165,7 +166,9 @@ class _ChatInputState extends State<ChatInput> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isElevatedBorder = _isFocused || _showEmoji || widget.replyMessage != null;
+    final appDirection = Directionality.of(context);
+    final bool isActiveShell =
+        _isFocused || _showEmoji || widget.replyMessage != null;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -173,40 +176,31 @@ class _ChatInputState extends State<ChatInput> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(_Luxury.composerRadius),
-              gradient: const LinearGradient(
-                colors: [_Luxury.surfaceTop, _Luxury.surfaceBottom],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
+              color: _GeoStyle.outerShell,
+              borderRadius: BorderRadius.circular(_GeoStyle.outerRadius),
               border: Border.all(
-                color: isElevatedBorder ? _Luxury.borderFocused : _Luxury.borderIdle,
-                width: 0.8,
+                color: isActiveShell
+                    ? _GeoStyle.outerBorderFocused
+                    : _GeoStyle.outerBorderIdle,
+                width: 1.0,
               ),
-              boxShadow: [
-                const BoxShadow(
-                  color: _Luxury.deepShadow,
-                  blurRadius: 22,
+              boxShadow: const [
+                BoxShadow(
+                  color: _GeoStyle.shellShadow,
+                  blurRadius: 20,
                   offset: Offset(0, 8),
                 ),
-                if (isElevatedBorder)
-                  const BoxShadow(
-                    color: Color(0x16C9A96E),
-                    blurRadius: 16,
-                    spreadRadius: 0,
-                    offset: Offset(0, 2),
-                  ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(_Luxury.composerRadius),
+              borderRadius: BorderRadius.circular(_GeoStyle.outerRadius),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // ── Integrated Reply Header ────────────────
+                  // ── Reply Preview Bar ──────────────────────
                   AnimatedSize(
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOutCubic,
@@ -220,35 +214,45 @@ class _ChatInputState extends State<ChatInput> {
                                 message: widget.replyMessage!,
                                 onCancel: widget.onCancelReply,
                               ),
-                              const _HairlineDivider(),
+                              const _SubtleDivider(),
                             ],
                           ),
                   ),
 
-                  // ── Main Composer Row ──────────────────────
+                  // ── Geometric 3-Part Row (Strict LTR Layout) ─
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const _AttachButton(),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _ComposerTextField(
-                            controller: _controller,
-                            focusNode: _focusNode,
+                    padding: const EdgeInsets.all(7),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          // 1) أقصى الشمال: دائرة فيها علامة +
+                          const _PlusCircleButton(),
+
+                          const SizedBox(width: 8),
+
+                          // 2) المنتصف: قطعة مستقيمة انسيابية للكتابة
+                          Expanded(
+                            child: _TypingCapsule(
+                              controller: _controller,
+                              focusNode: _focusNode,
+                              isFocused: _isFocused,
+                              textDirection: appDirection,
+                            ),
                           ),
-                        ),
-                        _EmojiToggleButton(
-                          isActive: _showEmoji,
-                          onTap: _toggleEmoji,
-                        ),
-                        const SizedBox(width: 6),
-                        _SendOrMicButton(
-                          hasText: _hasText,
-                          onSend: _send,
-                        ),
-                      ],
+
+                          const SizedBox(width: 8),
+
+                          // 3) أقصى اليمين: إيموجي + مايك -> تتحول لأخضر للإرسال
+                          _RightMorphCapsule(
+                            hasText: _hasText,
+                            isEmojiActive: _showEmoji,
+                            onToggleEmoji: _toggleEmoji,
+                            onSend: _send,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -257,13 +261,13 @@ class _ChatInputState extends State<ChatInput> {
           ),
         ),
 
-        // ── Bespoke Emoji Drawer ─────────────────────────────
+        // ── Emoji & Stickers Drawer ──────────────────────────
         AnimatedSize(
           duration: const Duration(milliseconds: 240),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: _showEmoji
-              ? _EmojiPanelWidget(onEmojiSelected: _insertEmoji)
+              ? _EmojiStickerPanel(onEmojiSelected: _insertEmoji)
               : const SizedBox.shrink(),
         ),
       ],
@@ -271,81 +275,99 @@ class _ChatInputState extends State<ChatInput> {
   }
 }
 
-// ── Text Field ──────────────────────────────────────────────
-class _ComposerTextField extends StatelessWidget {
-  final TextEditingController controller;
-  final FocusNode focusNode;
-
-  const _ComposerTextField({
-    required this.controller,
-    required this.focusNode,
-  });
+// ── 1) Far-Left Plus Circle Button ──────────────────────────
+class _PlusCircleButton extends StatelessWidget {
+  const _PlusCircleButton();
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      maxLines: 5,
-      minLines: 1,
-      maxLength: 4000, // حد مستند Firestore 1MiB — نص أطول بيفشل
-      buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-      style: const TextStyle(
-        color: _Luxury.textPrimary,
-        fontSize: _Luxury.inputFontSize,
-        height: 1.35,
-        letterSpacing: 0.15,
-      ),
-      cursorColor: _Luxury.gold,
-      cursorWidth: 1.6,
-      cursorRadius: const Radius.circular(2),
-      keyboardType: TextInputType.multiline,
-      textInputAction: TextInputAction.newline,
-      decoration: const InputDecoration(
-        hintText: 'اكتب رسالة...',
-        hintStyle: TextStyle(
-          color: _Luxury.textHint,
-          fontSize: 14,
-          fontWeight: FontWeight.w400,
+    return _ScaleTap(
+      onTap: () => _comingSoon(context),
+      child: Container(
+        width: _GeoStyle.unitHeight,
+        height: _GeoStyle.unitHeight,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _GeoStyle.innerCapsule,
+          border: Border.all(
+            color: _GeoStyle.innerBorderIdle,
+            width: 1.0,
+          ),
         ),
-        border: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+        child: const Icon(
+          Icons.add_rounded,
+          color: _GeoStyle.iconIdle,
+          size: 22,
+        ),
       ),
     );
   }
 }
 
-// ── Emoji Toggle Button ─────────────────────────────────────
-class _EmojiToggleButton extends StatelessWidget {
-  final bool isActive;
-  final VoidCallback onTap;
+// ── 2) Center Smooth Typing Capsule ─────────────────────────
+class _TypingCapsule extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool isFocused;
+  final TextDirection textDirection;
 
-  const _EmojiToggleButton({
-    required this.isActive,
-    required this.onTap,
+  const _TypingCapsule({
+    required this.controller,
+    required this.focusNode,
+    required this.isFocused,
+    required this.textDirection,
   });
 
   @override
   Widget build(BuildContext context) {
-    return _ScaleTap(
-      onTap: onTap,
-      child: SizedBox(
-        width: 34,
-        height: _Luxury.actionSize,
-        child: Center(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: ScaleTransition(scale: anim, child: child),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      constraints: const BoxConstraints(minHeight: _GeoStyle.unitHeight),
+      decoration: BoxDecoration(
+        color: isFocused
+            ? _GeoStyle.innerCapsuleFocused
+            : _GeoStyle.innerCapsule,
+        borderRadius: BorderRadius.circular(_GeoStyle.unitRadius),
+        border: Border.all(
+          color: isFocused
+              ? _GeoStyle.innerBorderFocused
+              : _GeoStyle.innerBorderIdle,
+          width: 1.0,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Directionality(
+        textDirection: textDirection,
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          maxLines: 5,
+          minLines: 1,
+          maxLength: 4000,
+          buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
+              null,
+          textAlignVertical: TextAlignVertical.center,
+          style: const TextStyle(
+            color: _GeoStyle.textPrimary,
+            fontSize: _GeoStyle.inputFontSize,
+            height: 1.35,
+          ),
+          cursorColor: _GeoStyle.greenAccent,
+          cursorWidth: 1.7,
+          cursorRadius: const Radius.circular(2),
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
+          decoration: const InputDecoration(
+            hintText: 'اكتب رسالة...',
+            hintStyle: TextStyle(
+              color: _GeoStyle.textHint,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
             ),
-            child: Icon(
-              isActive ? Icons.keyboard_alt_outlined : Icons.sentiment_satisfied_rounded,
-              key: ValueKey<bool>(isActive),
-              color: isActive ? _Luxury.gold : _Luxury.iconIdle,
-              size: 21,
-            ),
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           ),
         ),
       ),
@@ -353,104 +375,145 @@ class _EmojiToggleButton extends StatelessWidget {
   }
 }
 
-// ── Send (Champagne Gold Coin) / Mic Button ─────────────────
-class _SendOrMicButton extends StatelessWidget {
+// ── 3) Far-Right Dual Capsule (Emoji + Mic) -> Green Send ───
+class _RightMorphCapsule extends StatelessWidget {
   final bool hasText;
+  final bool isEmojiActive;
+  final VoidCallback onToggleEmoji;
   final VoidCallback onSend;
 
-  const _SendOrMicButton({
+  const _RightMorphCapsule({
     required this.hasText,
+    required this.isEmojiActive,
+    required this.onToggleEmoji,
     required this.onSend,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220),
-      switchInCurve: Curves.easeOutBack,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: ScaleTransition(scale: anim, child: child),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      width: hasText ? _GeoStyle.sendCapsuleWidth : _GeoStyle.dualCapsuleWidth,
+      height: _GeoStyle.unitHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(_GeoStyle.unitRadius),
+        gradient: LinearGradient(
+          colors: hasText
+              ? const [_GeoStyle.greenLight, _GeoStyle.greenDeep]
+              : const [_GeoStyle.innerCapsule, _GeoStyle.innerCapsule],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: hasText
+              ? const Color(0x33FFFFFF)
+              : _GeoStyle.innerBorderIdle,
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: hasText ? _GeoStyle.greenGlow : Colors.transparent,
+            blurRadius: hasText ? 14 : 0,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: hasText
-          ? _ScaleTap(
-              key: const ValueKey('send_active'),
-              onTap: onSend,
-              child: Container(
-                width: _Luxury.actionSize,
-                height: _Luxury.actionSize,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [_Luxury.goldLight, _Luxury.gold, _Luxury.goldDeep],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _Luxury.goldGlow,
-                      blurRadius: 12,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.arrow_upward_rounded,
-                  color: _Luxury.onGold,
-                  size: 20,
-                ),
-              ),
-            )
-          : _ScaleTap(
-              key: const ValueKey('mic_inactive'),
-              onTap: () => _comingSoon(context),
-              child: Container(
-                width: _Luxury.actionSize,
-                height: _Luxury.actionSize,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _Luxury.buttonSurface,
-                  border: Border.all(color: _Luxury.buttonBorder, width: 0.7),
-                ),
-                child: const Icon(
-                  Icons.mic_none_rounded,
-                  color: _Luxury.iconIdle,
-                  size: 20,
-                ),
-              ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(_GeoStyle.unitRadius),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 190),
+          switchInCurve: Curves.easeOutBack,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.78, end: 1.0).animate(animation),
+              child: child,
             ),
-    );
-  }
-}
+          ),
+          child: hasText
+              ? _ScaleTap(
+                  key: const ValueKey('green_send_action'),
+                  onTap: onSend,
+                  child: const SizedBox.expand(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 2),
+                        child: Icon(
+                          Icons.send_rounded,
+                          color: Colors.white,
+                          size: 19,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : FittedBox(
+                  key: const ValueKey('emoji_mic_pair'),
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: _GeoStyle.dualCapsuleWidth,
+                    height: _GeoStyle.unitHeight,
+                    child: Row(
+                      children: [
+                        // عنصر الإيموجيز والاستيكرز
+                        Expanded(
+                          child: _ScaleTap(
+                            onTap: onToggleEmoji,
+                            child: SizedBox.expand(
+                              child: Center(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 160),
+                                  child: Icon(
+                                    isEmojiActive
+                                        ? Icons.keyboard_alt_outlined
+                                        : Icons.sentiment_satisfied_alt_rounded,
+                                    key: ValueKey<bool>(isEmojiActive),
+                                    color: isEmojiActive
+                                        ? _GeoStyle.greenAccent
+                                        : _GeoStyle.iconIdle,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
 
-// ── Minimalist Attach Button (+) ────────────────────────────
-class _AttachButton extends StatelessWidget {
-  const _AttachButton();
+                        // فاصل هندسي ناعم بين العنصرين
+                        Container(
+                          width: 1.0,
+                          height: 16.0,
+                          color: _GeoStyle.slotDivider,
+                        ),
 
-  @override
-  Widget build(BuildContext context) {
-    return _ScaleTap(
-      onTap: () => _comingSoon(context),
-      child: Container(
-        width: _Luxury.actionSize,
-        height: _Luxury.actionSize,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: _Luxury.buttonSurface,
-          border: Border.all(color: _Luxury.buttonBorder, width: 0.7),
-        ),
-        child: const Icon(
-          Icons.add_rounded,
-          color: _Luxury.textSecondary,
-          size: 20,
+                        // عنصر التسجيل الصوتي (المايك)
+                        Expanded(
+                          child: _ScaleTap(
+                            onTap: () => _comingSoon(context),
+                            child: const SizedBox.expand(
+                              child: Center(
+                                child: Icon(
+                                  Icons.mic_none_rounded,
+                                  color: _GeoStyle.iconIdle,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
         ),
       ),
     );
   }
 }
 
-// ── Integrated Reply Header ─────────────────────────────────
+// ── Reply Preview Bar ───────────────────────────────────────
 class _ReplyPreviewBar extends StatelessWidget {
   final Message message;
   final VoidCallback? onCancel;
@@ -480,12 +543,12 @@ class _ReplyPreviewBar extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 2.5,
+            width: 3,
             height: 32,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(2),
               gradient: const LinearGradient(
-                colors: [_Luxury.goldLight, _Luxury.goldDeep],
+                colors: [_GeoStyle.greenLight, _GeoStyle.greenDeep],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
@@ -502,10 +565,9 @@ class _ReplyPreviewBar extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: _Luxury.gold,
+                    color: _GeoStyle.greenAccent,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.2,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -514,7 +576,7 @@ class _ReplyPreviewBar extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: _Luxury.textSecondary,
+                    color: _GeoStyle.textSecondary,
                     fontSize: 12.5,
                   ),
                 ),
@@ -532,12 +594,15 @@ class _ReplyPreviewBar extends StatelessWidget {
               height: 28,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _Luxury.buttonSurface,
-                border: Border.all(color: _Luxury.buttonBorder, width: 0.6),
+                color: _GeoStyle.innerCapsule,
+                border: Border.all(
+                  color: _GeoStyle.innerBorderIdle,
+                  width: 0.8,
+                ),
               ),
               child: const Icon(
                 Icons.close_rounded,
-                color: _Luxury.textSecondary,
+                color: _GeoStyle.textSecondary,
                 size: 15,
               ),
             ),
@@ -548,33 +613,32 @@ class _ReplyPreviewBar extends StatelessWidget {
   }
 }
 
-// ── Fading Metallic Hairline Divider ────────────────────────
-class _HairlineDivider extends StatelessWidget {
-  const _HairlineDivider();
+// ── Hairline Divider ────────────────────────────────────────
+class _SubtleDivider extends StatelessWidget {
+  const _SubtleDivider();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 0.6,
+      height: 0.8,
       margin: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Color(0x00C9A96E),
-            Color(0x33C9A96E),
-            Color(0x00C9A96E),
-          ],
-        ),
-      ),
+      color: _GeoStyle.outerBorderIdle,
     );
   }
 }
 
-// ── Obsidian Emoji Drawer ───────────────────────────────────
-class _EmojiPanelWidget extends StatelessWidget {
+// ── Emoji & Stickers Panel ──────────────────────────────────
+class _EmojiStickerPanel extends StatefulWidget {
   final ValueChanged<String> onEmojiSelected;
 
-  const _EmojiPanelWidget({required this.onEmojiSelected});
+  const _EmojiStickerPanel({required this.onEmojiSelected});
+
+  @override
+  State<_EmojiStickerPanel> createState() => _EmojiStickerPanelState();
+}
+
+class _EmojiStickerPanelState extends State<_EmojiStickerPanel> {
+  int _tabIndex = 0;
 
   static const List<String> _quickEmojis = [
     '😀', '😂', '😍', '😭', '🤩', '😎', '🥳', '😢',
@@ -586,46 +650,131 @@ class _EmojiPanelWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 230,
+      height: 244,
       decoration: const BoxDecoration(
-        color: _Luxury.panelSurface,
+        color: _GeoStyle.panelSurface,
         border: Border(
-          top: BorderSide(color: _Luxury.borderIdle, width: 0.6),
+          top: BorderSide(color: _GeoStyle.outerBorderIdle, width: 0.8),
         ),
       ),
       child: Column(
         children: [
-          Container(
-            margin: const EdgeInsets.only(top: 10, bottom: 10),
-            width: 34,
-            height: 3.5,
-            decoration: BoxDecoration(
-              color: const Color(0x33C9A96E),
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 8,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-              ),
-              itemCount: _quickEmojis.length,
-              itemBuilder: (_, i) => _ScaleTap(
-                onTap: () => onEmojiSelected(_quickEmojis[i]),
-                child: Center(
-                  child: Text(
-                    _quickEmojis[i],
-                    style: const TextStyle(fontSize: 23),
-                  ),
+          // شريط التبديل بين الإيموجي والاستيكرز
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: _GeoStyle.outerShell,
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(
+                  color: _GeoStyle.outerBorderIdle,
+                  width: 0.8,
                 ),
               ),
+              child: Row(
+                children: [
+                  _PanelTab(
+                    label: 'إيموجي',
+                    selected: _tabIndex == 0,
+                    onTap: () => setState(() => _tabIndex = 0),
+                  ),
+                  _PanelTab(
+                    label: 'استيكرز',
+                    selected: _tabIndex == 1,
+                    onTap: () => setState(() => _tabIndex = 1),
+                  ),
+                ],
+              ),
             ),
           ),
+
+          Expanded(
+            child: _tabIndex == 0
+                ? GridView.builder(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 8,
+                      mainAxisSpacing: 6,
+                      crossAxisSpacing: 6,
+                    ),
+                    itemCount: _quickEmojis.length,
+                    itemBuilder: (_, i) => _ScaleTap(
+                      onTap: () => widget.onEmojiSelected(_quickEmojis[i]),
+                      child: Center(
+                        child: Text(
+                          _quickEmojis[i],
+                          style: const TextStyle(fontSize: 23),
+                        ),
+                      ),
+                    ),
+                  )
+                : const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.sticky_note_2_outlined,
+                          color: _GeoStyle.textHint,
+                          size: 32,
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'مكتبة الاستيكرز قادمة قريباً',
+                          style: TextStyle(
+                            color: _GeoStyle.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _PanelTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PanelTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? _GeoStyle.innerCapsule : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? _GeoStyle.greenAccent : _GeoStyle.textSecondary,
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -682,24 +831,25 @@ void _comingSoon(BuildContext context) {
         content: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.auto_awesome_rounded, color: _Luxury.gold, size: 16),
+            Icon(Icons.auto_awesome_rounded,
+                color: _GeoStyle.greenAccent, size: 16),
             SizedBox(width: 8),
             Text(
               'الميزة دي قادمة قريباً',
               style: TextStyle(
-                color: _Luxury.textPrimary,
+                color: _GeoStyle.textPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ],
         ),
-        backgroundColor: _Luxury.surfaceTop,
+        backgroundColor: _GeoStyle.innerCapsule,
         behavior: SnackBarBehavior.floating,
         elevation: 8,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: _Luxury.borderFocused, width: 0.7),
+          side: const BorderSide(color: _GeoStyle.innerBorderFocused, width: 0.8),
         ),
         margin: const EdgeInsets.fromLTRB(20, 0, 20, 86),
         duration: const Duration(milliseconds: 1400),
