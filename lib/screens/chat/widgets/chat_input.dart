@@ -1,861 +1,1482 @@
 // ============================================================
-// chat_screen.dart — ChatX Main Chat UI
+// chat_input.dart — ChatX Premium Message Input Bar
 // ============================================================
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:chatx/screens/chat/models/message_model.dart';
-import 'package:chatx/screens/chat/widgets/chat_input.dart';
-import 'package:chatx/screens/chat/widgets/chat_bubble.dart';
-import 'package:chatx/screens/chat/cubit/chat_cubit.dart';
 
-class _HeaderMetrics {
-  final double totalHeight;
-  final double outerHorizontalPadding;
-  final double outerVerticalPadding;
-  final double innerHorizontalPadding;
-  final double borderRadius;
-  final double avatarSize;
-  final double avatarInitialFontSize;
-  final double titleFontSize;
-  final double actionSize;
-  final double actionIconSize;
-  final double avatarTitleSpacing;
-  final double actionSpacing;
+// --- Constants & Styles ---
+class _Style {
+  static const Color accentColor = Color(0xFF007AFF);
+  static const Color textColor = Colors.white;
+  static const Color hintTextColor = Colors.white38;
+  static const Color backgroundColor = Colors.black;
+  static const Color iconColor = Colors.white54;
+  static const Color micIconColor = Color(0xD9FFFFFF);
+  static const Color attachContentColor = Colors.white60;
 
-  const _HeaderMetrics({
-    required this.totalHeight,
-    required this.outerHorizontalPadding,
-    required this.outerVerticalPadding,
-    required this.innerHorizontalPadding,
-    required this.borderRadius,
-    required this.avatarSize,
-    required this.avatarInitialFontSize,
-    required this.titleFontSize,
-    required this.actionSize,
-    required this.actionIconSize,
-    required this.avatarTitleSpacing,
-    required this.actionSpacing,
-  });
+  static const double borderRadius = 28.0;
+  static const double horizontalOuterPadding = 10.0;
+  static const double compactVerticalPadding = 8.0;
+  static const double barHorizontalPadding = 8.0;
+  static const double thinBorderWidth = 0.5;
 
-  factory _HeaderMetrics.fromSize(Size size) {
-    final double widthFactor =
-        ((size.shortestSide - 320.0) / (480.0 - 320.0)).clamp(0.0, 1.0);
-    final double heightFactor =
-        ((size.height - 600.0) / (920.0 - 600.0)).clamp(0.0, 1.0);
-    final double t = (widthFactor * 0.65 + heightFactor * 0.35).clamp(0.0, 1.0);
+  // Shared glassmorphic surface parity (Input Bar + Emoji Panel)
+  static const double glassBlurSigma = 30.0;
+  static const double glassGradientStartOpacity = 0.10;
+  static const double glassGradientEndOpacity = 0.03;
+  static const double glassBorderOpacity = 0.08;
 
-    double scale(double min, double max) => min + (max - min) * t;
+  static ImageFilter get glassBlurFilter => ImageFilter.blur(
+        sigmaX: glassBlurSigma,
+        sigmaY: glassBlurSigma,
+      );
 
-    return _HeaderMetrics(
-      totalHeight: scale(54.0, 66.0),
-      outerHorizontalPadding: 10.0,
-      outerVerticalPadding: scale(4.0, 5.0),
-      innerHorizontalPadding: scale(8.0, 12.0),
-      borderRadius: 28.0,
-      avatarSize: scale(32.0, 38.0),
-      avatarInitialFontSize: scale(13.0, 15.5),
-      titleFontSize: scale(14.0, 15.5),
-      actionSize: scale(32.0, 36.0),
-      actionIconSize: scale(16.0, 18.5),
-      avatarTitleSpacing: scale(8.0, 11.0),
-      actionSpacing: scale(6.0, 8.0),
-    );
-  }
+  static BoxDecoration glassSurfaceDecoration({
+    double radius = borderRadius,
+  }) =>
+      BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withOpacity(glassGradientStartOpacity),
+            Colors.white.withOpacity(glassGradientEndOpacity),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: Colors.white.withOpacity(glassBorderOpacity),
+          width: thinBorderWidth,
+        ),
+      );
+
+  static const double controlHeight = 40.0;
+  static const double controlRadius = controlHeight / 2;
+  static const double innerControlHeight = controlHeight - (thinBorderWidth * 2);
+
+  static const double emojiButtonSize = 32.0;
+  static const double emojiTouchWidth = 36.0;
+  static const double emojiIconSize = 19.0;
+  static const double micIconSize = 19.0;
+  static const double sendIconSize = 18.0;
+  static const double attachIconSize = 16.0;
+
+  static const double inputFontSize = 14.0;
+  static const double hintFontSize = 13.0;
+  static const double inputLineHeight = 1.35;
+
+  static const double fieldSurfaceOpacity = 0.035;
+  static const double fieldBorderOpacity = 0.05;
+  static const double controlSurfaceOpacity = 0.06;
+  static const double controlBorderOpacity = 0.10;
+  static const double micSurfaceOpacity = 0.08;
+  static const double micBorderOpacity = 0.12;
+  static const double emojiActiveSurfaceOpacity = 0.16;
+  static const double emojiActiveBorderOpacity = 0.30;
+
+  // Optional custom emoji font hook (set family name from pubspec.yaml)
+  static const String? emojiFontFamily = null;
+
+  // Emoji panel metrics & styling
+  static const double emojiPanelRadius = borderRadius;
+  static const double emojiPanelDefaultHeight = 270.0;
+  static const double emojiPanelMinHeight = 240.0;
+  static const double emojiPanelMaxHeight = 340.0;
+  static const double keyboardCaptureMinInset = 120.0;
+  static const double emojiPanelBottomSpacing = 10.0;
+  static const double emojiPanelInnerPadding = 10.0;
+
+  static const int emojiGridColumns = 7;
+  static const int emojiRecentCap = 14;
+  static const double emojiGridSpacing = 4.0;
+  static const double emojiGlyphSize = 27.0;
+  static const double emojiGlyphLineHeight = 1.1;
+  static const double emojiCellRadius = 11.0;
+  static const double emojiPressScale = 0.84;
+  static const double emojiPressSurfaceOpacity = 0.10;
+
+  static const double emojiScrollTopPadding = 12.0;
+  static const double emojiScrollBottomPadding = 16.0;
+  static const double emojiSectionHeaderHeight = 22.0;
+  static const double emojiSectionHeaderBottomGap = 6.0;
+  static const double emojiSectionGap = 14.0;
+  static const double emojiSectionLabelSize = 11.5;
+  static const double emojiSectionLabelOpacity = 0.44;
+  static const double emojiSeparatorOpacity = 0.07;
+
+  // Emoji bottom category dock styling
+  static const double emojiDockHeight = 42.0;
+  static const double emojiDockHorizontalPadding = 8.0;
+  static const double emojiDockSurfaceOpacity = 0.03;
+  static const double emojiDockIconSize = 18.5;
+  static const double emojiDockIndicatorWidth = 34.0;
+  static const double emojiDockIndicatorHeight = 28.0;
+  static const double emojiDockIndicatorRadius = 14.0;
+  static const double emojiDockDividerHeight = 18.0;
+  static const double emojiBackspaceButtonWidth = 42.0;
+  static const double emojiBackspaceIconSize = 19.0;
+
+  static const Duration switchDuration = Duration(milliseconds: 200);
+  static const Duration emojiPanelOpenDuration = Duration(milliseconds: 220);
+  static const Duration emojiPanelCloseDuration = Duration(milliseconds: 180);
+  static const Duration emojiPressDuration = Duration(milliseconds: 85);
+  static const Duration emojiCategoryScrollDuration = Duration(milliseconds: 260);
+  static const Duration emojiBackspaceRepeatInterval = Duration(milliseconds: 70);
 }
 
-class ChatScreen extends StatefulWidget {
-  final String chatId;
-  final String myUid;
-  final String myName;
-  final String receiverName;
-  final String? receiverImage;
-  final bool isOnline;
-  final VoidCallback? onHeaderTap;
+class ChatInput extends StatefulWidget {
+  /// لازم ترجّع true لو الإرسال نجح — لو false النص بيترجّع للحقل.
+  final Future<bool> Function(String text, String? replyId) onSend;
+  final Message? replyMessage;
+  final VoidCallback? onCancelReply;
 
-  const ChatScreen({
+  /// مسودة محفوظة (بتتحمّل أول ما الـ widget يتبني).
+  final String initialDraft;
+
+  /// بيتنادى مع كل تغيير في النص لحفظ المسودة.
+  final ValueChanged<String>? onDraftChanged;
+
+  const ChatInput({
     super.key,
-    required this.chatId,
-    required this.myUid,
-    required this.myName,
-    this.receiverName = 'Unknown',
-    this.receiverImage,
-    this.isOnline = false,
-    this.onHeaderTap,
+    required this.onSend,
+    this.replyMessage,
+    this.onCancelReply,
+    this.initialDraft = '',
+    this.onDraftChanged,
   });
 
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
+  State<ChatInput> createState() => _ChatInputState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
-  final ItemScrollController _itemScrollController = ItemScrollController();
-  final ItemPositionsListener _itemPositionsListener = ItemPositionsListener.create();
+class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMixin {
+  static double _sessionKeyboardHeight = _Style.emojiPanelDefaultHeight;
+  static final List<String> _sessionRecentEmojis = <String>[];
 
-  late ChatCubit _cubit;
-  StreamSubscription<String>? _errorsSub;
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
 
-  final ValueNotifier<int> _unread = ValueNotifier<int>(0);
+  late final AnimationController _animController;
+  late final Animation<double> _sendAnimation;
 
-  Timer? _highlightTimer;
-  String? _highlightedMessageId;
-  double _swipeDx = 0;
-
-  void _createCubit() {
-    _errorsSub?.cancel();
-    _cubit = ChatCubit(
-      chatId: widget.chatId,
-      myUid: widget.myUid,
-      myName: widget.myName,
-    );
-    _errorsSub = _cubit.errors.listen((message) {
-      if (mounted) _showErrorSnackBar(context, message);
-    });
-  }
+  bool _hasText = false;
+  bool _showEmoji = false;
+  double _keyboardHeight = _sessionKeyboardHeight;
+  double _lastViewInset = 0.0;
 
   @override
   void initState() {
     super.initState();
-    _createCubit();
-    _itemPositionsListener.itemPositions.addListener(_onPositionsChanged);
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _sendAnimation = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.easeOutBack,
+    );
+    // المسودة لازم تتحط قبل addListener عشان منعملش setState جوه initState.
+    _controller.text = widget.initialDraft;
+    _hasText = _controller.text.trim().isNotEmpty;
+    if (_hasText) _animController.value = 1;
+
+    _controller.addListener(_onTextChanged);
+    _focusNode.addListener(_onFocusChanged);
   }
 
-  @override
-  void didUpdateWidget(covariant ChatScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.chatId != widget.chatId || oldWidget.myUid != widget.myUid) {
-      final previous = _cubit;
-      _unread.value = 0;
-      _createCubit();
-      previous.close();
+  /// لو الكيبورد فتح (المستخدم داس على الحقل) اقفل لوحة الإيموجي.
+  void _onFocusChanged() {
+    if (_focusNode.hasFocus && _showEmoji) {
+      setState(() => _showEmoji = false);
+    }
+  }
+
+  void _onTextChanged() {
+    widget.onDraftChanged?.call(_controller.text);
+
+    final hasText = _controller.text.trim().isNotEmpty;
+    if (hasText == _hasText) return;
+
+    setState(() => _hasText = hasText);
+
+    if (hasText) {
+      _animController.forward();
+    } else {
+      _animController.reverse();
     }
   }
 
   @override
   void dispose() {
-    _itemPositionsListener.itemPositions.removeListener(_onPositionsChanged);
-    _highlightTimer?.cancel();
-    _errorsSub?.cancel();
-    _unread.dispose();
-    _cubit.close();
+    _controller.removeListener(_onTextChanged);
+    _focusNode.removeListener(_onFocusChanged);
+    _controller.dispose();
+    _focusNode.dispose();
+    _animController.dispose();
     super.dispose();
   }
 
-  void _onPositionsChanged() {
-    if (_unread.value != 0 && _isNearBottom()) _unread.value = 0;
-  }
+  Future<void> _send() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
 
-  // ── Gestures & Scroll Helpers ─────────────────────────────
+    // الجزء المتزامن من onSend بيلقط الـ reply الحالي قبل ما يتمسح.
+    final pending = widget.onSend(text, widget.replyMessage?.id);
 
-  void _onSwipeStart(DragStartDetails details) => _swipeDx = 0;
-  void _onSwipeUpdate(DragUpdateDetails details) => _swipeDx += details.delta.dx;
-  void _onSwipeCancel() => _swipeDx = 0;
+    _controller.clear();
+    // مفيش requestFocus لو لوحة الإيموجي مفتوحة (كان بيفتح الكيبورد فوقها).
+    if (!_showEmoji) _focusNode.requestFocus();
 
-  void _onSwipeEnd(DragEndDetails details) {
-    final double width = MediaQuery.of(context).size.width;
-    final double velocity = details.primaryVelocity ?? 0;
-    final bool shouldExit = _swipeDx > width * 0.25 || (_swipeDx > 60 && velocity > 700);
-    _swipeDx = 0;
-
-    if (shouldExit) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      unawaited(Navigator.of(context).maybePop());
+    final ok = await pending;
+    // لو الإرسال فشل: رجّع النص (إلا لو المستخدم بدأ يكتب حاجة تانية).
+    if (!ok && mounted && _controller.text.isEmpty) {
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
     }
   }
 
-  bool _isNearBottom() {
-    if (!_itemScrollController.isAttached) return true;
-    final positions = _itemPositionsListener.itemPositions.value;
-    if (positions.isEmpty) return true;
-    return positions.any((p) => p.index == 0);
-  }
-
-  void _scrollToBottom() {
-    if (!mounted || !_itemScrollController.isAttached) return;
-    unawaited(
-      _itemScrollController.scrollTo(
-        index: 0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      ),
-    );
-  }
-
-  void _scrollToMessage(String id, List<Message> messages) {
-    final int index = messages.indexWhere((m) => m.id == id);
-    if (index == -1) {
-      _showErrorSnackBar(context, 'الرسالة الأصلية محذوفة أو غير متاحة.');
-      return;
+  void _toggleEmoji() {
+    setState(() => _showEmoji = !_showEmoji);
+    if (_showEmoji) {
+      _focusNode.unfocus();
+    } else {
+      _focusNode.requestFocus();
     }
-    if (!_itemScrollController.isAttached) return;
-
-    _setHighlight(id);
-
-    unawaited(
-      _itemScrollController.scrollTo(
-        index: index,
-        alignment: 0.5,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeInOut,
-      ),
-    );
   }
 
-  void _setHighlight(String id) {
-    _highlightTimer?.cancel();
-    if (mounted) setState(() => _highlightedMessageId = id);
-    _highlightTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _highlightedMessageId = null);
+  void _onEmojiSelected(String emoji) {
+    final text = _controller.text;
+    final selection = _controller.selection;
+
+    if (selection.start >= 0 && selection.end >= 0) {
+      final newText = text.replaceRange(selection.start, selection.end, emoji);
+      _controller.value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(
+          offset: selection.start + emoji.length, // UTF-16 units مش graphemes
+        ),
+      );
+    } else {
+      _controller.text = text + emoji;
+    }
+
+    setState(() {
+      _sessionRecentEmojis.remove(emoji);
+      _sessionRecentEmojis.insert(0, emoji);
+      if (_sessionRecentEmojis.length > _Style.emojiRecentCap) {
+        _sessionRecentEmojis.removeRange(
+          _Style.emojiRecentCap,
+          _sessionRecentEmojis.length,
+        );
+      }
     });
   }
 
-  List<Message> _messagesOf(ChatState s) {
-    if (s is ChatLoaded) return s.messages;
-    if (s is ChatError) return s.lastKnownMessages ?? const <Message>[];
-    return const <Message>[];
-  }
+  void _onBackspace() {
+    final text = _controller.text;
+    if (text.isEmpty) return;
 
-  Message? _newestOf(ChatState s) {
-    final list = _messagesOf(s);
-    return list.isEmpty ? null : list.first;
-  }
+    final selection = _controller.selection;
 
-  bool _hasNewNewest(ChatState prev, ChatState curr) {
-    if (curr is! ChatLoaded) return false;
-    final Message? c = _newestOf(curr);
-    if (c == null) return false;
-    final Message? p = _newestOf(prev);
-    if (p == null) return true;
-    return c.id != p.id && !c.time.isBefore(p.time);
-  }
-
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
-  String _dateLabel(DateTime d) {
-    final now = DateTime.now();
-    if (_isSameDay(d, now)) return 'اليوم';
-    if (_isSameDay(d, now.subtract(const Duration(days: 1)))) return 'أمس';
-    return '${d.day}/${d.month}/${d.year}';
-  }
-
-  Widget _withDateHeader(DateTime? date, Widget child) {
-    if (date == null) return child;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DateSeparator(label: _dateLabel(date)),
-        child,
-      ],
-    );
-  }
-
-  // ── Dialogs ───────────────────────────────────────────────
-
-  void _showDeleteDialog(BuildContext ctx, String? messageId) {
-    if (messageId == null || messageId.isEmpty) {
-      _showErrorSnackBar(context, 'الرسالة لسه بتتبعت، حاول بعد لحظة.');
+    if (selection.isValid && !selection.isCollapsed) {
+      final start = selection.start.clamp(0, text.length);
+      final end = selection.end.clamp(0, text.length);
+      if (start == end) return;
+      final newText = text.replaceRange(start, end, '');
+      _controller.value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(offset: start),
+      );
+      HapticFeedback.selectionClick();
       return;
     }
 
-    showDialog<void>(
-      context: ctx,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'حذف الرسالة',
-          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'هل أنت متأكد من رغبتك في حذف هذه الرسالة؟',
-          style: TextStyle(color: Colors.white70, fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
+    final cursorOffset = (selection.isValid && selection.start >= 0)
+        ? selection.start.clamp(0, text.length)
+        : text.length;
+
+    if (cursorOffset == 0) return;
+
+    final beforeCursor = text.substring(0, cursorOffset);
+    final afterCursor = text.substring(cursorOffset);
+    final updatedBefore = beforeCursor.characters.skipLast(1).toString();
+
+    _controller.value = TextEditingValue(
+      text: updatedBefore + afterCursor,
+      selection: TextSelection.collapsed(offset: updatedBefore.length),
+    );
+    HapticFeedback.selectionClick();
+  }
+
+  // --- Build ---
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (!_showEmoji &&
+        bottomInset >= _lastViewInset &&
+        bottomInset >= _Style.keyboardCaptureMinInset) {
+      final clampedHeight = bottomInset
+          .clamp(_Style.emojiPanelMinHeight, _Style.emojiPanelMaxHeight)
+          .toDouble();
+      _keyboardHeight = clampedHeight;
+      _sessionKeyboardHeight = clampedHeight;
+    }
+    _lastViewInset = bottomInset;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.replyMessage != null)
+          _ReplyPreviewWidget(
+            message: widget.replyMessage!,
+            onCancel: widget.onCancelReply,
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              _cubit.deleteMessage(messageId);
-            },
-            child: const Text(
-              'حذف',
-              style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold),
+
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            _Style.horizontalOuterPadding,
+            12,
+            _Style.horizontalOuterPadding,
+            12,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_Style.borderRadius),
+            child: BackdropFilter(
+              filter: _Style.glassBlurFilter,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _Style.barHorizontalPadding,
+                  vertical: _Style.compactVerticalPadding,
+                ),
+                decoration: _Style.glassSurfaceDecoration(),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const _AttachButtonWidget(),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _TextFieldWidget(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        onEmojiToggle: _toggleEmoji,
+                        showEmoji: _showEmoji,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _SendOrMicButtonWidget(
+                      hasText: _hasText,
+                      animation: _sendAnimation,
+                      onSend: _send,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        AnimatedSwitcher(
+          duration: _Style.emojiPanelOpenDuration,
+          reverseDuration: _Style.emojiPanelCloseDuration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              ...previousChildren,
+              if (currentChild != null) currentChild,
+            ],
+          ),
+          transitionBuilder: (child, animation) => SizeTransition(
+            sizeFactor: animation,
+            axisAlignment: -1.0,
+            child: FadeTransition(
+              opacity: animation,
+              child: child,
+            ),
+          ),
+          child: _showEmoji
+              ? _EmojiPanelWidget(
+                  key: const ValueKey('emoji_panel_open'),
+                  height: _keyboardHeight,
+                  recentEmojis: List<String>.unmodifiable(_sessionRecentEmojis),
+                  onEmojiSelected: _onEmojiSelected,
+                  onBackspace: _onBackspace,
+                )
+              : const SizedBox.shrink(key: ValueKey('emoji_panel_closed')),
+        ),
+      ],
+    );
+  }
+}
+
+// --- TextField ---
+class _TextFieldWidget extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final VoidCallback onEmojiToggle;
+  final bool showEmoji;
+
+  const _TextFieldWidget({
+    required this.controller,
+    required this.focusNode,
+    required this.onEmojiToggle,
+    required this.showEmoji,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: _Style.controlHeight),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(_Style.fieldSurfaceOpacity),
+        borderRadius: BorderRadius.circular(_Style.controlRadius),
+        border: Border.all(
+          color: Colors.white.withOpacity(_Style.fieldBorderOpacity),
+          width: _Style.thinBorderWidth,
+        ),
+      ),
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: _Style.innerControlHeight),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  maxLines: 4,
+                  minLines: 1,
+                  maxLength: 4000, // حد مستند Firestore 1MiB — نص أطول بيفشل
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  textAlignVertical: TextAlignVertical.center,
+                  style: const TextStyle(
+                    color: _Style.textColor,
+                    fontSize: _Style.inputFontSize,
+                    height: _Style.inputLineHeight,
+                  ),
+                  cursorColor: _Style.accentColor,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  decoration: const InputDecoration(
+                    hintText: 'Message...',
+                    hintStyle: TextStyle(
+                      color: _Style.hintTextColor,
+                      fontSize: _Style.hintFontSize,
+                      height: _Style.inputLineHeight,
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          GestureDetector(
+            onTap: onEmojiToggle,
+            behavior: HitTestBehavior.opaque,
+            child: SizedBox(
+              width: _Style.emojiTouchWidth,
+              height: _Style.innerControlHeight,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: _Style.switchDuration,
+                  curve: Curves.easeOutCubic,
+                  width: _Style.emojiButtonSize,
+                  height: _Style.emojiButtonSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: showEmoji
+                        ? _Style.accentColor.withOpacity(_Style.emojiActiveSurfaceOpacity)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: showEmoji
+                          ? _Style.accentColor.withOpacity(_Style.emojiActiveBorderOpacity)
+                          : Colors.transparent,
+                      width: _Style.thinBorderWidth,
+                    ),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: _Style.switchDuration,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(scale: anim, child: child),
+                    ),
+                    child: Icon(
+                      showEmoji ? CupertinoIcons.keyboard : CupertinoIcons.smiley,
+                      key: ValueKey(showEmoji),
+                      color: showEmoji ? _Style.accentColor : _Style.iconColor,
+                      size: _Style.emojiIconSize,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  void _showEditDialog(Message message) {
-    if (!message.isEditable) return;
+// --- Send / Mic Button ---
+class _SendOrMicButtonWidget extends StatelessWidget {
+  final bool hasText;
+  final Animation<double> animation;
+  final VoidCallback onSend;
 
-    showDialog<void>(
-      context: context,
-      builder: (_) => _EditDialog(
-        initialText: message.text,
-        onSave: (newText) => _cubit.editMessage(message.id, newText),
-      ),
-    );
-  }
-
-  void _showErrorSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message, style: const TextStyle(color: Colors.white)),
-          backgroundColor: const Color(0xFF2B2C31),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 90),
-          duration: const Duration(seconds: 3),
-          action: SnackBarAction(
-            label: 'حسناً',
-            textColor: const Color(0xFF4186F6),
-            onPressed: () {},
-          ),
-        ),
-      );
-  }
-
-  // ── Build ─────────────────────────────────────────────────
+  const _SendOrMicButtonWidget({
+    required this.hasText,
+    required this.animation,
+    required this.onSend,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final double topInset = MediaQuery.paddingOf(context).top;
-    final _HeaderMetrics headerMetrics =
-        _HeaderMetrics.fromSize(MediaQuery.sizeOf(context));
-    final double headerTotal = topInset + headerMetrics.totalHeight;
+    return SizedBox(
+      width: _Style.controlHeight,
+      height: _Style.controlHeight,
+      child: AnimatedSwitcher(
+        duration: _Style.switchDuration,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(scale: anim, child: child),
+        ),
+        child: hasText
+            ? GestureDetector(
+                key: const ValueKey('send_active'),
+                onTap: onSend,
+                child: ScaleTransition(
+                  scale: animation,
+                  child: Container(
+                    width: _Style.controlHeight,
+                    height: _Style.controlHeight,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _Style.accentColor,
+                      boxShadow: [
+                        BoxShadow(
+                          color: _Style.accentColor.withOpacity(0.28),
+                          blurRadius: 10,
+                          spreadRadius: 1,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsetsDirectional.only(start: 1.5),
+                      child: Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: _Style.sendIconSize,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : GestureDetector(
+                key: const ValueKey('mic_inactive'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _comingSoon(context),
+                child: Container(
+                  width: _Style.controlHeight,
+                  height: _Style.controlHeight,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withOpacity(_Style.micSurfaceOpacity),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(_Style.micBorderOpacity),
+                      width: _Style.thinBorderWidth,
+                    ),
+                  ),
+                  child: const Icon(
+                    CupertinoIcons.mic,
+                    color: _Style.micIconColor,
+                    size: _Style.micIconSize,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
 
-    return BlocProvider.value(
-      value: _cubit,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
+// --- Reply Preview ---
+class _ReplyPreviewWidget extends StatelessWidget {
+  final Message message;
+  final VoidCallback? onCancel;
+
+  const _ReplyPreviewWidget({required this.message, this.onCancel});
+
+  @override
+  Widget build(BuildContext context) {
+    final String previewText;
+    switch (message.type) {
+      case MessageType.image:
+        previewText = '📷 Photo';
+        break;
+      case MessageType.voice:
+        previewText = '🎤 Voice message';
+        break;
+      case MessageType.text:
+        previewText = message.text;
+        break;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              color: Colors.white.withOpacity(0.04),
+              border: Border.all(
+                color: Colors.white.withOpacity(0.05),
+                width: _Style.thinBorderWidth,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: _Style.accentColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        message.senderName ?? 'Unknown',
+                        style: const TextStyle(
+                          color: _Style.accentColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        previewText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white60, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                GestureDetector(
+                  onTap: onCancel,
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    child: const Icon(Icons.close_rounded, color: Colors.white54, size: 18),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- Attach Button "New" ---
+class _AttachButtonWidget extends StatelessWidget {
+  const _AttachButtonWidget();
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _comingSoon(context),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: _Style.controlHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(_Style.controlSurfaceOpacity),
+          borderRadius: BorderRadius.circular(_Style.controlRadius),
+          border: Border.all(
+            color: Colors.white.withOpacity(_Style.controlBorderOpacity),
+            width: _Style.thinBorderWidth,
+          ),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: Stack(
-                  fit: StackFit.expand,
+            Icon(
+              Icons.add_rounded,
+              color: _Style.attachContentColor,
+              size: _Style.attachIconSize,
+            ),
+            SizedBox(width: 4),
+            Text(
+              'New',
+              style: TextStyle(
+                color: _Style.attachContentColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// --- Emoji Categories ---
+class _EmojiCategory {
+  final String id;
+  final String title;
+  final IconData icon;
+  final List<String> emojis;
+
+  const _EmojiCategory({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.emojis,
+  });
+}
+
+// --- Emoji Panel ---
+class _EmojiPanelWidget extends StatefulWidget {
+  final double height;
+  final List<String> recentEmojis;
+  final ValueChanged<String> onEmojiSelected;
+  final VoidCallback onBackspace;
+
+  const _EmojiPanelWidget({
+    super.key,
+    required this.height,
+    required this.recentEmojis,
+    required this.onEmojiSelected,
+    required this.onBackspace,
+  });
+
+  @override
+  State<_EmojiPanelWidget> createState() => _EmojiPanelWidgetState();
+}
+
+class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
+  static const SliverGridDelegateWithFixedCrossAxisCount _gridDelegate =
+      SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: _Style.emojiGridColumns,
+    mainAxisSpacing: _Style.emojiGridSpacing,
+    crossAxisSpacing: _Style.emojiGridSpacing,
+    childAspectRatio: 1.0,
+  );
+
+  static const LinearGradient _viewportFadeGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Colors.transparent,
+      Colors.white,
+      Colors.white,
+      Colors.transparent,
+    ],
+    stops: [0.0, 0.045, 0.92, 1.0],
+  );
+
+  static const List<_EmojiCategory> _staticCategories = [
+    _EmojiCategory(
+      id: 'smileys',
+      title: 'Smileys',
+      icon: CupertinoIcons.smiley,
+      emojis: [
+        '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
+        '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
+        '😘', '😗', '😚', '🥲', '😋', '😛', '😜', '🤪',
+        '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨',
+        '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '😌',
+        '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
+        '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠',
+        '🥳', '🥸', '😎', '🤓', '🧐', '😕', '😟', '😮',
+        '😯', '😲', '😳', '🥺', '😨', '😰', '😥', '😢',
+        '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫',
+        '🥱', '😤', '😡', '😠', '🤬', '😈', '💀', '🤡',
+        '👻', '👽', '🤖', '💩', '🙈', '🙉', '🙊', '👀',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'gestures',
+      title: 'Gestures',
+      icon: CupertinoIcons.hand_raised,
+      emojis: [
+        '👋', '🤚', '✋', '👌', '🤌', '🤏', '✌️', '🤞',
+        '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️',
+        '👍', '👎', '✊', '👊', '👏', '🙌', '🫶', '👐',
+        '🤝', '🙏', '✍️', '💪', '🧠', '🫂', '🫡', '🥹',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'hearts',
+      title: 'Hearts & Symbols',
+      icon: CupertinoIcons.heart,
+      emojis: [
+        '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
+        '🤎', '💔', '❤️‍🔥', '💕', '💞', '💓', '💗', '💖',
+        '💘', '💝', '🔥', '✨', '⭐', '🌟', '💫', '⚡',
+        '💯', '💢', '💥', '💦', '💤', '✅', '❌', '❗',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'nature',
+      title: 'Nature & Celebrations',
+      icon: CupertinoIcons.sparkles,
+      emojis: [
+        '🎉', '🎊', '🎈', '🎁', '🏆', '🥇', '🎯', '🎵',
+        '☀️', '🌙', '🌈', '☁️', '❄️', '🌸', '🌹', '🍀',
+        '🐶', '🐱', '🦊', '🐻', '🐼', '🦁', '🦋', '🐝',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'food',
+      title: 'Food & Objects',
+      icon: Icons.local_cafe_outlined,
+      emojis: [
+        '☕', '🍵', '🍕', '🍔', '🍟', '🍰', '🍫', '🍎',
+        '🚀', '✈️', '🚗', '🏠', '📱', '💻', '📷', '⏰',
+      ],
+    ),
+  ];
+
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<int> _activeCategoryIndex = ValueNotifier<int>(0);
+
+  late List<_EmojiCategory> _categories;
+  List<double> _sectionOffsets = const <double>[];
+  double _lastViewportWidth = 0.0;
+  int _scrollAnimationToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _categories = _buildCategories(widget.recentEmojis);
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EmojiPanelWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldRecentCount = oldWidget.recentEmojis.length;
+    final newRecentCount = widget.recentEmojis.length;
+
+    _categories = _buildCategories(widget.recentEmojis);
+
+    if (_lastViewportWidth > 0) {
+      final oldRows = (oldRecentCount / _Style.emojiGridColumns).ceil();
+      final newRows = (newRecentCount / _Style.emojiGridColumns).ceil();
+
+      if (oldRows != newRows) {
+        final cellSize = _cellSizeForWidth(_lastViewportWidth);
+        final delta = _recentBlockHeight(newRows, cellSize) -
+            _recentBlockHeight(oldRows, cellSize);
+
+        if (oldRecentCount == 0 && newRecentCount > 0) {
+          final shifted = _activeCategoryIndex.value + 1;
+          _activeCategoryIndex.value = shifted.clamp(0, _categories.length - 1);
+        } else if (oldRecentCount > 0 && newRecentCount == 0) {
+          final shifted = _activeCategoryIndex.value - 1;
+          _activeCategoryIndex.value = shifted.clamp(0, _categories.length - 1);
+        }
+
+        if (_scrollController.hasClients && _scrollController.offset > 20.0 && delta != 0) {
+          final target = _scrollController.offset + delta;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_scrollController.hasClients) return;
+            final clamped = target.clamp(
+              0.0,
+              _scrollController.position.maxScrollExtent,
+            );
+            _scrollController.jumpTo(clamped);
+          });
+        }
+      }
+
+      _sectionOffsets = _computeSectionOffsets(_lastViewportWidth, _categories);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _activeCategoryIndex.dispose();
+    super.dispose();
+  }
+
+  List<_EmojiCategory> _buildCategories(List<String> recent) {
+    if (recent.isEmpty) return _staticCategories;
+    return [
+      _EmojiCategory(
+        id: 'recent',
+        title: 'Recent',
+        icon: CupertinoIcons.clock,
+        emojis: recent,
+      ),
+      ..._staticCategories,
+    ];
+  }
+
+  double _cellSizeForWidth(double viewportWidth) {
+    final gridWidth =
+        (viewportWidth - (_Style.emojiPanelInnerPadding * 2)).clamp(1.0, double.infinity);
+    final totalSpacing = _Style.emojiGridSpacing * (_Style.emojiGridColumns - 1);
+    return (gridWidth - totalSpacing) / _Style.emojiGridColumns;
+  }
+
+  double _gridHeightForRows(int rows, double cellSize) {
+    if (rows <= 0) return 0.0;
+    return (rows * cellSize) + ((rows - 1) * _Style.emojiGridSpacing);
+  }
+
+  double _recentBlockHeight(int rows, double cellSize) {
+    if (rows <= 0) return 0.0;
+    return _Style.emojiSectionHeaderHeight +
+        _Style.emojiSectionHeaderBottomGap +
+        _gridHeightForRows(rows, cellSize) +
+        _Style.emojiSectionGap;
+  }
+
+  List<double> _computeSectionOffsets(
+    double viewportWidth,
+    List<_EmojiCategory> categories,
+  ) {
+    final cellSize = _cellSizeForWidth(viewportWidth);
+    final offsets = <double>[];
+    double cursor = 0.0;
+
+    for (int i = 0; i < categories.length; i++) {
+      offsets.add(cursor);
+      final topPad = i == 0 ? _Style.emojiScrollTopPadding : 0.0;
+      final rows = (categories[i].emojis.length / _Style.emojiGridColumns).ceil();
+      final gridHeight = _gridHeightForRows(rows, cellSize);
+      final bottomPad =
+          i == categories.length - 1 ? _Style.emojiScrollBottomPadding : _Style.emojiSectionGap;
+
+      cursor += topPad +
+          _Style.emojiSectionHeaderHeight +
+          _Style.emojiSectionHeaderBottomGap +
+          gridHeight +
+          bottomPad;
+    }
+
+    return offsets;
+  }
+
+  void _onScroll() {
+    if (_scrollAnimationToken != 0 ||
+        !_scrollController.hasClients ||
+        _sectionOffsets.isEmpty) {
+      return;
+    }
+
+    final position = _scrollController.position;
+    final offset = position.pixels;
+
+    int active = 0;
+    if (position.maxScrollExtent > 0 && offset >= position.maxScrollExtent - 2.0) {
+      active = _categories.length - 1;
+    } else {
+      final probe = offset + _Style.emojiScrollTopPadding + 14.0;
+      for (int i = _sectionOffsets.length - 1; i >= 0; i--) {
+        if (probe >= _sectionOffsets[i]) {
+          active = i;
+          break;
+        }
+      }
+    }
+
+    if (_activeCategoryIndex.value != active) {
+      _activeCategoryIndex.value = active;
+    }
+  }
+
+  void _scrollToCategory(int index) {
+    if (index < 0 || index >= _sectionOffsets.length) return;
+    HapticFeedback.selectionClick();
+    _activeCategoryIndex.value = index;
+
+    if (!_scrollController.hasClients) return;
+
+    final rawTarget = index == 0
+        ? 0.0
+        : (_sectionOffsets[index] - _Style.emojiScrollTopPadding);
+    final target = rawTarget.clamp(0.0, _scrollController.position.maxScrollExtent);
+
+    final token = ++_scrollAnimationToken;
+    _scrollController
+        .animateTo(
+          target,
+          duration: _Style.emojiCategoryScrollDuration,
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          if (_scrollAnimationToken == token) {
+            _scrollAnimationToken = 0;
+          }
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRecent = widget.recentEmojis.isNotEmpty;
+
+    return SafeArea(
+      top: false,
+      left: false,
+      right: false,
+      minimum: const EdgeInsets.only(bottom: _Style.emojiPanelBottomSpacing),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: _Style.horizontalOuterPadding,
+        ),
+        child: SizedBox(
+          height: widget.height,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_Style.emojiPanelRadius),
+            child: BackdropFilter(
+              filter: _Style.glassBlurFilter,
+              child: Container(
+                decoration: _Style.glassSurfaceDecoration(
+                  radius: _Style.emojiPanelRadius,
+                ),
+                child: Column(
                   children: [
-                    Image.asset('assets/images/bg.jpg', fit: BoxFit.cover),
-                    const ColoredBox(color: Color(0x4D000000)),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          if (_lastViewportWidth != constraints.maxWidth ||
+                              _sectionOffsets.length != _categories.length) {
+                            _lastViewportWidth = constraints.maxWidth;
+                            _sectionOffsets = _computeSectionOffsets(
+                              constraints.maxWidth,
+                              _categories,
+                            );
+                          }
+
+                          return ShaderMask(
+                            shaderCallback: _viewportFadeGradient.createShader,
+                            blendMode: BlendMode.dstIn,
+                            child: MediaQuery.removePadding(
+                              context: context,
+                              removeTop: true,
+                              removeBottom: true,
+                              child: CustomScrollView(
+                                controller: _scrollController,
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                slivers: [
+                                  for (int i = 0; i < _categories.length; i++) ...[
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        _Style.emojiPanelInnerPadding + 2,
+                                        i == 0 ? _Style.emojiScrollTopPadding : 0.0,
+                                        _Style.emojiPanelInnerPadding + 2,
+                                        _Style.emojiSectionHeaderBottomGap,
+                                      ),
+                                      sliver: SliverToBoxAdapter(
+                                        child: SizedBox(
+                                          height: _Style.emojiSectionHeaderHeight,
+                                          child: Align(
+                                            alignment: AlignmentDirectional.centerStart,
+                                            child: _EmojiSectionHeader(
+                                              title: _categories[i].title,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        _Style.emojiPanelInnerPadding,
+                                        0.0,
+                                        _Style.emojiPanelInnerPadding,
+                                        i == _categories.length - 1
+                                            ? _Style.emojiScrollBottomPadding
+                                            : (hasRecent && i == 0 ? 0.0 : _Style.emojiSectionGap),
+                                      ),
+                                      sliver: SliverGrid(
+                                        gridDelegate: _gridDelegate,
+                                        delegate: SliverChildBuilderDelegate(
+                                          (_, index) {
+                                            final emoji = _categories[i].emojis[index];
+                                            return _EmojiCellWidget(
+                                              key: ValueKey('${_categories[i].id}_$emoji'),
+                                              emoji: emoji,
+                                              onTap: () => widget.onEmojiSelected(emoji),
+                                            );
+                                          },
+                                          childCount: _categories[i].emojis.length,
+                                        ),
+                                      ),
+                                    ),
+                                    if (hasRecent && i == 0)
+                                      SliverToBoxAdapter(
+                                        child: SizedBox(
+                                          height: _Style.emojiSectionGap,
+                                          child: Center(
+                                            child: Container(
+                                              height: _Style.thinBorderWidth,
+                                              margin: const EdgeInsets.symmetric(
+                                                horizontal: _Style.emojiPanelInnerPadding,
+                                              ),
+                                              color: Colors.white.withOpacity(
+                                                _Style.emojiSeparatorOpacity,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    _EmojiCategoryDock(
+                      categories: _categories,
+                      activeCategoryIndex: _activeCategoryIndex,
+                      onCategoryTap: _scrollToCategory,
+                      onBackspace: widget.onBackspace,
+                    ),
                   ],
                 ),
               ),
             ),
-            BlocConsumer<ChatCubit, ChatState>(
-              listenWhen: (prev, curr) => _hasNewNewest(prev, curr),
-              listener: (context, state) {
-                if (state is ChatLoaded && state.messages.isNotEmpty) {
-                  if (state.messages.first.isMe || _isNearBottom()) {
-                    _unread.value = 0;
-                    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-                  } else {
-                    _unread.value++;
-                  }
-                }
-              },
-              builder: (context, state) {
-                final List<Message> messages = _messagesOf(state);
-                final Message? replyingTo = state is ChatLoaded ? state.replyingTo : null;
-                final cubit = context.read<ChatCubit>();
-                final bool isLoading = state is ChatLoading || state is ChatInitial;
-                final bool isFatalError = state is ChatError && state.isFatal && messages.isEmpty;
-                final bool showBanner = state is ChatError && state.isFatal && messages.isNotEmpty;
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-                final Widget content;
-                if (isLoading) {
-                  content = Padding(
-                    padding: EdgeInsets.only(top: headerTotal),
-                    child: const Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xFF4186F6),
-                        strokeWidth: 2.5,
-                      ),
-                    ),
-                  );
-                } else if (isFatalError) {
-                  content = _errorState(headerTotal, cubit.retry);
-                } else if (messages.isEmpty) {
-                  content = _emptyState(headerTotal);
-                } else {
-                  content = ScrollablePositionedList.builder(
-                    itemScrollController: _itemScrollController,
-                    itemPositionsListener: _itemPositionsListener,
-                    reverse: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: messages.length,
-                    itemBuilder: (context, index) {
-                      final msg = messages[index];
-                      final bool isNewest = index == 0;
-                      final bool isOldest = index == messages.length - 1;
-                      final bool showDate = isOldest || !_isSameDay(messages[index + 1].time, msg.time);
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          top: isOldest ? headerTotal + 24 : 14,
-                          bottom: isNewest ? 20 : 0,
-                        ),
-                        child: _withDateHeader(
-                          showDate ? msg.time : null,
-                          ChatBubble(
-                            key: ValueKey(msg.id ?? 'tmp_${msg.time.microsecondsSinceEpoch}'),
-                            message: msg,
-                            onReply: cubit.setReply,
-                            onTapReply: (replyId) => _scrollToMessage(replyId, messages),
-                            isHighlighted: msg.id != null && msg.id == _highlightedMessageId,
-                            onEdit: () => _showEditDialog(msg),
-                            onDelete: () => _showDeleteDialog(context, msg.id),
-                            onReact: (emoji) => cubit.addReaction(msg.id, emoji),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                }
+class _EmojiCategoryDock extends StatelessWidget {
+  final List<_EmojiCategory> categories;
+  final ValueNotifier<int> activeCategoryIndex;
+  final ValueChanged<int> onCategoryTap;
+  final VoidCallback onBackspace;
 
-                return Column(
+  const _EmojiCategoryDock({
+    required this.categories,
+    required this.activeCategoryIndex,
+    required this.onCategoryTap,
+    required this.onBackspace,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: _Style.emojiDockHeight,
+      padding: const EdgeInsets.symmetric(
+        horizontal: _Style.emojiDockHorizontalPadding,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(_Style.emojiDockSurfaceOpacity),
+        border: Border(
+          top: BorderSide(
+            color: Colors.white.withOpacity(_Style.emojiSeparatorOpacity),
+            width: _Style.thinBorderWidth,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: ValueListenableBuilder<int>(
+              valueListenable: activeCategoryIndex,
+              builder: (context, activeIndex, _) {
+                return Row(
                   children: [
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onHorizontalDragStart: _onSwipeStart,
-                        onHorizontalDragUpdate: _onSwipeUpdate,
-                        onHorizontalDragEnd: _onSwipeEnd,
-                        onHorizontalDragCancel: _onSwipeCancel,
-                        child: Stack(
-                          children: [
-                            Positioned.fill(child: content),
-                            if (showBanner)
-                              Positioned(
-                                top: headerTotal + 8,
-                                left: 16,
-                                right: 16,
-                                child: _ConnectionBanner(onRetry: cubit.retry),
-                              ),
-                            Positioned(
-                              right: 16,
-                              bottom: 12,
-                              child: ValueListenableBuilder<int>(
-                                valueListenable: _unread,
-                                builder: (_, n, __) => n == 0
-                                    ? const SizedBox.shrink()
-                                    : FloatingActionButton.small(
-                                        onPressed: _scrollToBottom,
-                                        backgroundColor: const Color(0xFF4186F6),
-                                        foregroundColor: Colors.white,
-                                        child: Text('$n'),
-                                      ),
+                    for (int i = 0; i < categories.length; i++)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onCategoryTap(i),
+                          child: SizedBox(
+                            height: _Style.emojiDockHeight,
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration: _Style.switchDuration,
+                                curve: Curves.easeOutCubic,
+                                width: _Style.emojiDockIndicatorWidth,
+                                height: _Style.emojiDockIndicatorHeight,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    _Style.emojiDockIndicatorRadius,
+                                  ),
+                                  color: activeIndex == i
+                                      ? _Style.accentColor.withOpacity(
+                                          _Style.emojiActiveSurfaceOpacity,
+                                        )
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: activeIndex == i
+                                        ? _Style.accentColor.withOpacity(
+                                            _Style.emojiActiveBorderOpacity,
+                                          )
+                                        : Colors.transparent,
+                                    width: _Style.thinBorderWidth,
+                                  ),
+                                ),
+                                child: Icon(
+                                  categories[i].icon,
+                                  size: _Style.emojiDockIconSize,
+                                  color: activeIndex == i
+                                      ? _Style.accentColor
+                                      : _Style.iconColor,
+                                ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                    Container(
-                      color: Colors.transparent,
-                      child: SafeArea(
-                        top: false,
-                        child: ChatInput(
-                          initialDraft: cubit.draft,
-                          onDraftChanged: cubit.saveDraft,
-                          replyMessage: replyingTo,
-                          onCancelReply: () => cubit.setReply(null),
-                          onSend: (text, _) => cubit.sendMessage(text),
-                        ),
-                      ),
-                    ),
                   ],
                 );
               },
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                bottom: false,
-                child: MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: MediaQuery.of(context).textScaler.clamp(maxScaleFactor: 1.2),
-                  ),
-                  child: _Header(
-                    metrics: headerMetrics,
-                    receiverName: widget.receiverName,
-                    receiverImage: widget.receiverImage,
-                    onTap: widget.onHeaderTap,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _emptyState(double topPadding) {
-    return Padding(
-      padding: EdgeInsets.only(top: topPadding),
-      child: const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.chat_bubble_outline_rounded, color: Colors.white12, size: 56),
-            SizedBox(height: 12),
-            Text('ابدأ المحادثة الآن 👋', style: TextStyle(color: Colors.white24, fontSize: 15)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _errorState(double topPadding, VoidCallback onRetry) {
-    return Padding(
-      padding: EdgeInsets.only(top: topPadding),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.wifi_off_rounded, color: Colors.white24, size: 56),
-            const SizedBox(height: 12),
-            const Text('تعذّر تحميل الرسائل', style: TextStyle(color: Colors.white54, fontSize: 15)),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: onRetry,
-              child: const Text('إعادة المحاولة', style: TextStyle(color: Color(0xFF4186F6), fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
+          ),
+          Container(
+            width: _Style.thinBorderWidth,
+            height: _Style.emojiDockDividerHeight,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            color: Colors.white.withOpacity(_Style.emojiSeparatorOpacity),
+          ),
+          _EmojiBackspaceButton(onBackspace: onBackspace),
+        ],
       ),
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  final _HeaderMetrics metrics;
-  final String receiverName;
-  final String? receiverImage;
-  final VoidCallback? onTap;
+class _EmojiBackspaceButton extends StatefulWidget {
+  final VoidCallback onBackspace;
 
-  const _Header({
-    required this.metrics,
-    required this.receiverName,
-    this.receiverImage,
-    this.onTap,
-  });
+  const _EmojiBackspaceButton({required this.onBackspace});
 
   @override
-  Widget build(BuildContext context) {
-    final BorderRadius radius = BorderRadius.circular(metrics.borderRadius);
-
-    return RepaintBoundary(
-      child: SizedBox(
-        height: metrics.totalHeight,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: metrics.outerHorizontalPadding,
-            vertical: metrics.outerVerticalPadding,
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 30.0, sigmaY: 30.0),
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: metrics.innerHorizontalPadding),
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withOpacity(0.10),
-                      Colors.white.withOpacity(0.03),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withOpacity(0.08),
-                    width: 0.5,
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onTap,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            _buildAvatar(),
-                            SizedBox(width: metrics.avatarTitleSpacing),
-                            Expanded(
-                              child: Text(
-                                receiverName,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: metrics.titleFontSize,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.2,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: metrics.actionSpacing),
-                    _HeaderIcon(
-                      icon: Icons.videocam_outlined,
-                      size: metrics.actionSize,
-                      iconSize: metrics.actionIconSize,
-                    ),
-                    SizedBox(width: metrics.actionSpacing),
-                    _HeaderIcon(
-                      icon: Icons.call_outlined,
-                      size: metrics.actionSize,
-                      iconSize: metrics.actionIconSize,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _initialAvatar() {
-    return Container(
-      width: metrics.avatarSize,
-      height: metrics.avatarSize,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [Color(0xFF3A3D46), Color(0xFF22242B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Text(
-        receiverName.trim().isNotEmpty ? receiverName.trim()[0].toUpperCase() : '?',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: metrics.avatarInitialFontSize,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAvatar() {
-    final String? image = receiverImage;
-    return Container(
-      width: metrics.avatarSize,
-      height: metrics.avatarSize,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white.withOpacity(0.12),
-          width: 0.5,
-        ),
-      ),
-      child: ClipOval(
-        child: image != null && image.isNotEmpty
-            ? Image.network(
-                image,
-                width: metrics.avatarSize,
-                height: metrics.avatarSize,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _initialAvatar(),
-              )
-            : _initialAvatar(),
-      ),
-    );
-  }
+  State<_EmojiBackspaceButton> createState() => _EmojiBackspaceButtonState();
 }
 
-class _HeaderIcon extends StatelessWidget {
-  final IconData icon;
-  final double size;
-  final double iconSize;
+class _EmojiBackspaceButtonState extends State<_EmojiBackspaceButton> {
+  Timer? _repeatTimer;
+  bool _isPressed = false;
 
-  const _HeaderIcon({
-    required this.icon,
-    required this.size,
-    required this.iconSize,
-  });
+  void _setPressed(bool value) {
+    if (_isPressed == value) return;
+    setState(() => _isPressed = value);
+  }
+
+  void _startContinuousDelete() {
+    _stopContinuousDelete();
+    widget.onBackspace();
+    _repeatTimer = Timer.periodic(
+      _Style.emojiBackspaceRepeatInterval,
+      (_) => widget.onBackspace(),
+    );
+  }
+
+  void _stopContinuousDelete() {
+    _repeatTimer?.cancel();
+    _repeatTimer = null;
+  }
+
+  @override
+  void dispose() {
+    _stopContinuousDelete();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.lightImpact();
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: const Text('قريباً', style: TextStyle(color: Colors.white)),
-              backgroundColor: const Color(0xFF1E1F24),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              margin: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              duration: const Duration(seconds: 1),
-            ),
-          );
+      onTap: widget.onBackspace,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () {
+        _stopContinuousDelete();
+        _setPressed(false);
       },
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withOpacity(0.07),
-          border: Border.all(
-            color: Colors.white.withOpacity(0.11),
-            width: 0.5,
+      onLongPressStart: (_) {
+        _setPressed(true);
+        _startContinuousDelete();
+      },
+      onLongPressEnd: (_) {
+        _stopContinuousDelete();
+        _setPressed(false);
+      },
+      onLongPressCancel: () {
+        _stopContinuousDelete();
+        _setPressed(false);
+      },
+      child: SizedBox(
+        width: _Style.emojiBackspaceButtonWidth,
+        height: _Style.emojiDockHeight,
+        child: Center(
+          child: AnimatedContainer(
+            duration: _Style.emojiPressDuration,
+            curve: Curves.easeOut,
+            width: _Style.emojiDockIndicatorWidth,
+            height: _Style.emojiDockIndicatorHeight,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(_Style.emojiDockIndicatorRadius),
+              color: _isPressed
+                  ? Colors.white.withOpacity(_Style.emojiPressSurfaceOpacity)
+                  : Colors.transparent,
+            ),
+            child: AnimatedScale(
+              scale: _isPressed ? _Style.emojiPressScale : 1.0,
+              duration: _Style.emojiPressDuration,
+              curve: Curves.easeOut,
+              child: Icon(
+                CupertinoIcons.delete_left,
+                size: _Style.emojiBackspaceIconSize,
+                color: _isPressed ? _Style.textColor : _Style.iconColor,
+              ),
+            ),
           ),
         ),
-        child: Icon(icon, color: Colors.white70, size: iconSize),
       ),
     );
   }
 }
 
-class _EditDialog extends StatefulWidget {
-  final String initialText;
-  final ValueChanged<String> onSave;
+class _EmojiSectionHeader extends StatelessWidget {
+  final String title;
 
-  const _EditDialog({
-    required this.initialText,
-    required this.onSave,
+  const _EmojiSectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: Colors.white.withOpacity(_Style.emojiSectionLabelOpacity),
+        fontSize: _Style.emojiSectionLabelSize,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.35,
+        height: 1.1,
+      ),
+    );
+  }
+}
+
+class _EmojiCellWidget extends StatefulWidget {
+  final String emoji;
+  final VoidCallback onTap;
+
+  const _EmojiCellWidget({
+    super.key,
+    required this.emoji,
+    required this.onTap,
   });
 
   @override
-  State<_EditDialog> createState() => _EditDialogState();
+  State<_EmojiCellWidget> createState() => _EmojiCellWidgetState();
 }
 
-class _EditDialogState extends State<_EditDialog> {
-  late final TextEditingController _controller;
+class _EmojiCellWidgetState extends State<_EmojiCellWidget> {
+  bool _isPressed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialText);
+  void _setPressed(bool value) {
+    if (_isPressed == value) return;
+    setState(() => _isPressed = value);
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final String newText = _controller.text.trim();
-    if (newText.isNotEmpty && newText != widget.initialText.trim()) {
-      widget.onSave(newText);
-    }
-    Navigator.pop(context);
+  void _handleTap() {
+    HapticFeedback.selectionClick();
+    widget.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text('تعديل الرسالة', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        style: const TextStyle(color: Colors.white),
-        maxLines: null,
-        textInputAction: TextInputAction.newline,
-        decoration: const InputDecoration(
-          hintText: 'تعديل النص...',
-          hintStyle: TextStyle(color: Colors.white38),
-          enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
-          focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF4186F6))),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedContainer(
+        duration: _Style.emojiPressDuration,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(_Style.emojiCellRadius),
+          color: _isPressed
+              ? Colors.white.withOpacity(_Style.emojiPressSurfaceOpacity)
+              : Colors.transparent,
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('إلغاء', style: TextStyle(color: Colors.white54)),
-        ),
-        TextButton(
-          onPressed: _save,
-          child: const Text('حفظ', style: TextStyle(color: Color(0xFF4186F6), fontWeight: FontWeight.bold)),
-        ),
-      ],
-    );
-  }
-}
-
-class _DateSeparator extends StatelessWidget {
-  final String label;
-  const _DateSeparator({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0x33000000),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        ),
-      ),
-    );
-  }
-}
-
-class _ConnectionBanner extends StatelessWidget {
-  final VoidCallback onRetry;
-  const _ConnectionBanner({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFF3A2A2A),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onRetry,
-        borderRadius: BorderRadius.circular(12),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              Icon(Icons.wifi_off_rounded, color: Colors.white70, size: 18),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'انقطع التحديث التلقائي، اضغط لإعادة المحاولة',
-                  style: TextStyle(color: Colors.white, fontSize: 13),
-                ),
+        child: AnimatedScale(
+          scale: _isPressed ? _Style.emojiPressScale : 1.0,
+          duration: _Style.emojiPressDuration,
+          curve: Curves.easeOutCubic,
+          child: Center(
+            child: Text(
+              widget.emoji,
+              textAlign: TextAlign.center,
+              textScaler: TextScaler.noScaling,
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+                leadingDistribution: TextLeadingDistribution.even,
               ),
-            ],
+              style: const TextStyle(
+                fontFamily: _Style.emojiFontFamily,
+                fontSize: _Style.emojiGlyphSize,
+                height: _Style.emojiGlyphLineHeight,
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// تنبيه خفيف للعناصر اللي لسه مش متفعّلة (بدل ما المستخدم يداس ومفيش حاجة تحصل).
+void _comingSoon(BuildContext context) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      const SnackBar(
+        content: Text('قريباً'),
+        duration: Duration(seconds: 1),
+      ),
+    );
 }
