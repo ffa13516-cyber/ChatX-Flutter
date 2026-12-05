@@ -2,9 +2,11 @@
 // chat_input.dart — ChatX Premium Message Input Bar
 // ============================================================
 
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:chatx/screens/chat/models/message_model.dart';
 
 // --- Constants & Styles ---
@@ -77,6 +79,9 @@ class _Style {
   static const double emojiActiveSurfaceOpacity = 0.16;
   static const double emojiActiveBorderOpacity = 0.30;
 
+  // Optional custom emoji font hook (set family name from pubspec.yaml)
+  static const String? emojiFontFamily = null;
+
   // Emoji panel metrics & styling
   static const double emojiPanelRadius = borderRadius;
   static const double emojiPanelDefaultHeight = 270.0;
@@ -84,23 +89,44 @@ class _Style {
   static const double emojiPanelMaxHeight = 340.0;
   static const double keyboardCaptureMinInset = 120.0;
   static const double emojiPanelBottomSpacing = 10.0;
-  static const double emojiPanelInnerPadding = 12.0;
+  static const double emojiPanelInnerPadding = 10.0;
 
-  static const int emojiGridColumns = 8;
-  static const int emojiRecentCap = 16;
+  static const int emojiGridColumns = 7;
+  static const int emojiRecentCap = 14;
   static const double emojiGridSpacing = 4.0;
-  static const double emojiGlyphSize = 19.5;
-  static const double emojiCellRadius = 10.0;
-  static const double emojiPressScale = 0.86;
+  static const double emojiGlyphSize = 27.0;
+  static const double emojiGlyphLineHeight = 1.1;
+  static const double emojiCellRadius = 11.0;
+  static const double emojiPressScale = 0.84;
   static const double emojiPressSurfaceOpacity = 0.10;
+
+  static const double emojiScrollTopPadding = 12.0;
+  static const double emojiScrollBottomPadding = 16.0;
+  static const double emojiSectionHeaderHeight = 22.0;
+  static const double emojiSectionHeaderBottomGap = 6.0;
+  static const double emojiSectionGap = 14.0;
   static const double emojiSectionLabelSize = 11.5;
-  static const double emojiSectionLabelOpacity = 0.45;
-  static const double emojiSeparatorOpacity = 0.06;
+  static const double emojiSectionLabelOpacity = 0.44;
+  static const double emojiSeparatorOpacity = 0.07;
+
+  // Emoji bottom category dock styling
+  static const double emojiDockHeight = 42.0;
+  static const double emojiDockHorizontalPadding = 8.0;
+  static const double emojiDockSurfaceOpacity = 0.03;
+  static const double emojiDockIconSize = 18.5;
+  static const double emojiDockIndicatorWidth = 34.0;
+  static const double emojiDockIndicatorHeight = 28.0;
+  static const double emojiDockIndicatorRadius = 14.0;
+  static const double emojiDockDividerHeight = 18.0;
+  static const double emojiBackspaceButtonWidth = 42.0;
+  static const double emojiBackspaceIconSize = 19.0;
 
   static const Duration switchDuration = Duration(milliseconds: 200);
   static const Duration emojiPanelOpenDuration = Duration(milliseconds: 220);
   static const Duration emojiPanelCloseDuration = Duration(milliseconds: 180);
-  static const Duration emojiPressDuration = Duration(milliseconds: 90);
+  static const Duration emojiPressDuration = Duration(milliseconds: 85);
+  static const Duration emojiCategoryScrollDuration = Duration(milliseconds: 260);
+  static const Duration emojiBackspaceRepeatInterval = Duration(milliseconds: 70);
 }
 
 class ChatInput extends StatefulWidget {
@@ -253,6 +279,42 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
     });
   }
 
+  void _onBackspace() {
+    final text = _controller.text;
+    if (text.isEmpty) return;
+
+    final selection = _controller.selection;
+
+    if (selection.isValid && !selection.isCollapsed) {
+      final start = selection.start.clamp(0, text.length);
+      final end = selection.end.clamp(0, text.length);
+      if (start == end) return;
+      final newText = text.replaceRange(start, end, '');
+      _controller.value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(offset: start),
+      );
+      HapticFeedback.selectionClick();
+      return;
+    }
+
+    final cursorOffset = (selection.isValid && selection.start >= 0)
+        ? selection.start.clamp(0, text.length)
+        : text.length;
+
+    if (cursorOffset == 0) return;
+
+    final beforeCursor = text.substring(0, cursorOffset);
+    final afterCursor = text.substring(cursorOffset);
+    final updatedBefore = beforeCursor.characters.skipLast(1).toString();
+
+    _controller.value = TextEditingValue(
+      text: updatedBefore + afterCursor,
+      selection: TextSelection.collapsed(offset: updatedBefore.length),
+    );
+    HapticFeedback.selectionClick();
+  }
+
   // --- Build ---
   @override
   Widget build(BuildContext context) {
@@ -346,6 +408,7 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
                   height: _keyboardHeight,
                   recentEmojis: List<String>.unmodifiable(_sessionRecentEmojis),
                   onEmojiSelected: _onEmojiSelected,
+                  onBackspace: _onBackspace,
                 )
               : const SizedBox.shrink(key: ValueKey('emoji_panel_closed')),
         ),
@@ -688,19 +751,41 @@ class _AttachButtonWidget extends StatelessWidget {
   }
 }
 
+// --- Emoji Categories ---
+class _EmojiCategory {
+  final String id;
+  final String title;
+  final IconData icon;
+  final List<String> emojis;
+
+  const _EmojiCategory({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.emojis,
+  });
+}
+
 // --- Emoji Panel ---
-class _EmojiPanelWidget extends StatelessWidget {
+class _EmojiPanelWidget extends StatefulWidget {
   final double height;
   final List<String> recentEmojis;
   final ValueChanged<String> onEmojiSelected;
+  final VoidCallback onBackspace;
 
   const _EmojiPanelWidget({
     super.key,
     required this.height,
     required this.recentEmojis,
     required this.onEmojiSelected,
+    required this.onBackspace,
   });
 
+  @override
+  State<_EmojiPanelWidget> createState() => _EmojiPanelWidgetState();
+}
+
+class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
   static const SliverGridDelegateWithFixedCrossAxisCount _gridDelegate =
       SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: _Style.emojiGridColumns,
@@ -709,42 +794,262 @@ class _EmojiPanelWidget extends StatelessWidget {
     childAspectRatio: 1.0,
   );
 
-  static const List<String> _emojiCatalog = [
-    // Smileys & Expressions
-    '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
-    '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
-    '😘', '😗', '😚', '🥲', '😋', '😛', '😜', '🤪',
-    '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨',
-    '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '😌',
-    '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
-    '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠',
-    '🥳', '🥸', '😎', '🤓', '🧐', '😕', '😟', '😮',
-    '😯', '😲', '😳', '🥺', '😨', '😰', '😥', '😢',
-    '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫',
-    '🥱', '😤', '😡', '😠', '🤬', '😈', '💀', '🤡',
-    '👻', '👽', '🤖', '💩', '🙈', '🙉', '🙊', '👀',
-    // Gestures & People
-    '👋', '🤚', '✋', '👌', '🤌', '🤏', '✌️', '🤞',
-    '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️',
-    '👍', '👎', '✊', '👊', '👏', '🙌', '🫶', '👐',
-    '🤝', '🙏', '✍️', '💪', '🧠', '🫂', '🫡', '🥹',
-    // Hearts & Symbols
-    '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
-    '🤎', '💔', '❤️‍🔥', '💕', '💞', '💓', '💗', '💖',
-    '💘', '💝', '🔥', '✨', '⭐', '🌟', '💫', '⚡',
-    '💯', '💢', '💥', '💦', '💤', '✅', '❌', '❗',
-    // Celebrations, Nature & Animals
-    '🎉', '🎊', '🎈', '🎁', '🏆', '🥇', '🎯', '🎵',
-    '☀️', '🌙', '🌈', '☁️', '❄️', '🌸', '🌹', '🍀',
-    '🐶', '🐱', '🦊', '🐻', '🐼', '🦁', '🦋', '🐝',
-    // Food, Travel & Objects
-    '☕', '🍵', '🍕', '🍔', '🍟', '🍰', '🍫', '🍎',
-    '🚀', '✈️', '🚗', '🏠', '📱', '💻', '📷', '⏰',
+  static const LinearGradient _viewportFadeGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Colors.transparent,
+      Colors.white,
+      Colors.white,
+      Colors.transparent,
+    ],
+    stops: [0.0, 0.045, 0.92, 1.0],
+  );
+
+  static const List<_EmojiCategory> _staticCategories = [
+    _EmojiCategory(
+      id: 'smileys',
+      title: 'Smileys',
+      icon: CupertinoIcons.smiley,
+      emojis: [
+        '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
+        '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',
+        '😘', '😗', '😚', '🥲', '😋', '😛', '😜', '🤪',
+        '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨',
+        '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '😌',
+        '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢',
+        '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠',
+        '🥳', '🥸', '😎', '🤓', '🧐', '😕', '😟', '😮',
+        '😯', '😲', '😳', '🥺', '😨', '😰', '😥', '😢',
+        '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫',
+        '🥱', '😤', '😡', '😠', '🤬', '😈', '💀', '🤡',
+        '👻', '👽', '🤖', '💩', '🙈', '🙉', '🙊', '👀',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'gestures',
+      title: 'Gestures',
+      icon: CupertinoIcons.hand_raised,
+      emojis: [
+        '👋', '🤚', '✋', '👌', '🤌', '🤏', '✌️', '🤞',
+        '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️',
+        '👍', '👎', '✊', '👊', '👏', '🙌', '🫶', '👐',
+        '🤝', '🙏', '✍️', '💪', '🧠', '🫂', '🫡', '🥹',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'hearts',
+      title: 'Hearts & Symbols',
+      icon: CupertinoIcons.heart,
+      emojis: [
+        '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍',
+        '🤎', '💔', '❤️‍🔥', '💕', '💞', '💓', '💗', '💖',
+        '💘', '💝', '🔥', '✨', '⭐', '🌟', '💫', '⚡',
+        '💯', '💢', '💥', '💦', '💤', '✅', '❌', '❗',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'nature',
+      title: 'Nature & Celebrations',
+      icon: CupertinoIcons.sparkles,
+      emojis: [
+        '🎉', '🎊', '🎈', '🎁', '🏆', '🥇', '🎯', '🎵',
+        '☀️', '🌙', '🌈', '☁️', '❄️', '🌸', '🌹', '🍀',
+        '🐶', '🐱', '🦊', '🐻', '🐼', '🦁', '🦋', '🐝',
+      ],
+    ),
+    _EmojiCategory(
+      id: 'food',
+      title: 'Food & Objects',
+      icon: Icons.local_cafe_outlined,
+      emojis: [
+        '☕', '🍵', '🍕', '🍔', '🍟', '🍰', '🍫', '🍎',
+        '🚀', '✈️', '🚗', '🏠', '📱', '💻', '📷', '⏰',
+      ],
+    ),
   ];
+
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<int> _activeCategoryIndex = ValueNotifier<int>(0);
+
+  late List<_EmojiCategory> _categories;
+  List<double> _sectionOffsets = const <double>[];
+  double _lastViewportWidth = 0.0;
+  int _scrollAnimationToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _categories = _buildCategories(widget.recentEmojis);
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EmojiPanelWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldRecentCount = oldWidget.recentEmojis.length;
+    final newRecentCount = widget.recentEmojis.length;
+
+    _categories = _buildCategories(widget.recentEmojis);
+
+    if (_lastViewportWidth > 0) {
+      final oldRows = (oldRecentCount / _Style.emojiGridColumns).ceil();
+      final newRows = (newRecentCount / _Style.emojiGridColumns).ceil();
+
+      if (oldRows != newRows) {
+        final cellSize = _cellSizeForWidth(_lastViewportWidth);
+        final delta = _recentBlockHeight(newRows, cellSize) -
+            _recentBlockHeight(oldRows, cellSize);
+
+        if (oldRecentCount == 0 && newRecentCount > 0) {
+          final shifted = _activeCategoryIndex.value + 1;
+          _activeCategoryIndex.value = shifted.clamp(0, _categories.length - 1);
+        } else if (oldRecentCount > 0 && newRecentCount == 0) {
+          final shifted = _activeCategoryIndex.value - 1;
+          _activeCategoryIndex.value = shifted.clamp(0, _categories.length - 1);
+        }
+
+        if (_scrollController.hasClients && _scrollController.offset > 20.0 && delta != 0) {
+          final target = _scrollController.offset + delta;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_scrollController.hasClients) return;
+            final clamped = target.clamp(
+              0.0,
+              _scrollController.position.maxScrollExtent,
+            );
+            _scrollController.jumpTo(clamped);
+          });
+        }
+      }
+
+      _sectionOffsets = _computeSectionOffsets(_lastViewportWidth, _categories);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _activeCategoryIndex.dispose();
+    super.dispose();
+  }
+
+  List<_EmojiCategory> _buildCategories(List<String> recent) {
+    if (recent.isEmpty) return _staticCategories;
+    return [
+      _EmojiCategory(
+        id: 'recent',
+        title: 'Recent',
+        icon: CupertinoIcons.clock,
+        emojis: recent,
+      ),
+      ..._staticCategories,
+    ];
+  }
+
+  double _cellSizeForWidth(double viewportWidth) {
+    final gridWidth =
+        (viewportWidth - (_Style.emojiPanelInnerPadding * 2)).clamp(1.0, double.infinity);
+    final totalSpacing = _Style.emojiGridSpacing * (_Style.emojiGridColumns - 1);
+    return (gridWidth - totalSpacing) / _Style.emojiGridColumns;
+  }
+
+  double _gridHeightForRows(int rows, double cellSize) {
+    if (rows <= 0) return 0.0;
+    return (rows * cellSize) + ((rows - 1) * _Style.emojiGridSpacing);
+  }
+
+  double _recentBlockHeight(int rows, double cellSize) {
+    if (rows <= 0) return 0.0;
+    return _Style.emojiSectionHeaderHeight +
+        _Style.emojiSectionHeaderBottomGap +
+        _gridHeightForRows(rows, cellSize) +
+        _Style.emojiSectionGap;
+  }
+
+  List<double> _computeSectionOffsets(
+    double viewportWidth,
+    List<_EmojiCategory> categories,
+  ) {
+    final cellSize = _cellSizeForWidth(viewportWidth);
+    final offsets = <double>[];
+    double cursor = 0.0;
+
+    for (int i = 0; i < categories.length; i++) {
+      offsets.add(cursor);
+      final topPad = i == 0 ? _Style.emojiScrollTopPadding : 0.0;
+      final rows = (categories[i].emojis.length / _Style.emojiGridColumns).ceil();
+      final gridHeight = _gridHeightForRows(rows, cellSize);
+      final bottomPad =
+          i == categories.length - 1 ? _Style.emojiScrollBottomPadding : _Style.emojiSectionGap;
+
+      cursor += topPad +
+          _Style.emojiSectionHeaderHeight +
+          _Style.emojiSectionHeaderBottomGap +
+          gridHeight +
+          bottomPad;
+    }
+
+    return offsets;
+  }
+
+  void _onScroll() {
+    if (_scrollAnimationToken != 0 ||
+        !_scrollController.hasClients ||
+        _sectionOffsets.isEmpty) {
+      return;
+    }
+
+    final position = _scrollController.position;
+    final offset = position.pixels;
+
+    int active = 0;
+    if (position.maxScrollExtent > 0 && offset >= position.maxScrollExtent - 2.0) {
+      active = _categories.length - 1;
+    } else {
+      final probe = offset + _Style.emojiScrollTopPadding + 14.0;
+      for (int i = _sectionOffsets.length - 1; i >= 0; i--) {
+        if (probe >= _sectionOffsets[i]) {
+          active = i;
+          break;
+        }
+      }
+    }
+
+    if (_activeCategoryIndex.value != active) {
+      _activeCategoryIndex.value = active;
+    }
+  }
+
+  void _scrollToCategory(int index) {
+    if (index < 0 || index >= _sectionOffsets.length) return;
+    HapticFeedback.selectionClick();
+    _activeCategoryIndex.value = index;
+
+    if (!_scrollController.hasClients) return;
+
+    final rawTarget = index == 0
+        ? 0.0
+        : (_sectionOffsets[index] - _Style.emojiScrollTopPadding);
+    final target = rawTarget.clamp(0.0, _scrollController.position.maxScrollExtent);
+
+    final token = ++_scrollAnimationToken;
+    _scrollController
+        .animateTo(
+          target,
+          duration: _Style.emojiCategoryScrollDuration,
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          if (_scrollAnimationToken == token) {
+            _scrollAnimationToken = 0;
+          }
+        });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hasRecent = recentEmojis.isNotEmpty;
+    final hasRecent = widget.recentEmojis.isNotEmpty;
 
     return SafeArea(
       top: false,
@@ -756,7 +1061,7 @@ class _EmojiPanelWidget extends StatelessWidget {
           horizontal: _Style.horizontalOuterPadding,
         ),
         child: SizedBox(
-          height: height,
+          height: widget.height,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(_Style.emojiPanelRadius),
             child: BackdropFilter(
@@ -765,99 +1070,303 @@ class _EmojiPanelWidget extends StatelessWidget {
                 decoration: _Style.glassSurfaceDecoration(
                   radius: _Style.emojiPanelRadius,
                 ),
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  removeBottom: true,
-                  child: CustomScrollView(
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    slivers: [
-                      if (hasRecent) ...[
-                        const SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            _Style.emojiPanelInnerPadding,
-                            14,
-                            _Style.emojiPanelInnerPadding,
-                            6,
-                          ),
-                          sliver: SliverToBoxAdapter(
-                            child: _EmojiSectionHeader(title: 'Recent'),
-                          ),
-                        ),
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _Style.emojiPanelInnerPadding,
-                          ),
-                          sliver: SliverGrid(
-                            gridDelegate: _gridDelegate,
-                            delegate: SliverChildBuilderDelegate(
-                              (_, index) {
-                                final emoji = recentEmojis[index];
-                                return _EmojiCellWidget(
-                                  key: ValueKey('recent_$emoji'),
-                                  emoji: emoji,
-                                  onTap: () => onEmojiSelected(emoji),
-                                );
-                              },
-                              childCount: recentEmojis.length,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          if (_lastViewportWidth != constraints.maxWidth ||
+                              _sectionOffsets.length != _categories.length) {
+                            _lastViewportWidth = constraints.maxWidth;
+                            _sectionOffsets = _computeSectionOffsets(
+                              constraints.maxWidth,
+                              _categories,
+                            );
+                          }
+
+                          return ShaderMask(
+                            shaderCallback: _viewportFadeGradient.createShader,
+                            blendMode: BlendMode.dstIn,
+                            child: MediaQuery.removePadding(
+                              context: context,
+                              removeTop: true,
+                              removeBottom: true,
+                              child: CustomScrollView(
+                                controller: _scrollController,
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                slivers: [
+                                  for (int i = 0; i < _categories.length; i++) ...[
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        _Style.emojiPanelInnerPadding + 2,
+                                        i == 0 ? _Style.emojiScrollTopPadding : 0.0,
+                                        _Style.emojiPanelInnerPadding + 2,
+                                        _Style.emojiSectionHeaderBottomGap,
+                                      ),
+                                      sliver: SliverToBoxAdapter(
+                                        child: SizedBox(
+                                          height: _Style.emojiSectionHeaderHeight,
+                                          child: Align(
+                                            alignment: AlignmentDirectional.centerStart,
+                                            child: _EmojiSectionHeader(
+                                              title: _categories[i].title,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        _Style.emojiPanelInnerPadding,
+                                        0.0,
+                                        _Style.emojiPanelInnerPadding,
+                                        i == _categories.length - 1
+                                            ? _Style.emojiScrollBottomPadding
+                                            : (hasRecent && i == 0 ? 0.0 : _Style.emojiSectionGap),
+                                      ),
+                                      sliver: SliverGrid(
+                                        gridDelegate: _gridDelegate,
+                                        delegate: SliverChildBuilderDelegate(
+                                          (_, index) {
+                                            final emoji = _categories[i].emojis[index];
+                                            return _EmojiCellWidget(
+                                              key: ValueKey('${_categories[i].id}_$emoji'),
+                                              emoji: emoji,
+                                              onTap: () => widget.onEmojiSelected(emoji),
+                                            );
+                                          },
+                                          childCount: _categories[i].emojis.length,
+                                        ),
+                                      ),
+                                    ),
+                                    if (hasRecent && i == 0)
+                                      SliverToBoxAdapter(
+                                        child: SizedBox(
+                                          height: _Style.emojiSectionGap,
+                                          child: Center(
+                                            child: Container(
+                                              height: _Style.thinBorderWidth,
+                                              margin: const EdgeInsets.symmetric(
+                                                horizontal: _Style.emojiPanelInnerPadding,
+                                              ),
+                                              color: Colors.white.withOpacity(
+                                                _Style.emojiSeparatorOpacity,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(
-                            _Style.emojiPanelInnerPadding,
-                            10,
-                            _Style.emojiPanelInnerPadding,
-                            2,
-                          ),
-                          sliver: SliverToBoxAdapter(
-                            child: Container(
-                              height: _Style.thinBorderWidth,
-                              color: Colors.white.withOpacity(
-                                _Style.emojiSeparatorOpacity,
+                          );
+                        },
+                      ),
+                    ),
+                    _EmojiCategoryDock(
+                      categories: _categories,
+                      activeCategoryIndex: _activeCategoryIndex,
+                      onCategoryTap: _scrollToCategory,
+                      onBackspace: widget.onBackspace,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmojiCategoryDock extends StatelessWidget {
+  final List<_EmojiCategory> categories;
+  final ValueNotifier<int> activeCategoryIndex;
+  final ValueChanged<int> onCategoryTap;
+  final VoidCallback onBackspace;
+
+  const _EmojiCategoryDock({
+    required this.categories,
+    required this.activeCategoryIndex,
+    required this.onCategoryTap,
+    required this.onBackspace,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: _Style.emojiDockHeight,
+      padding: const EdgeInsets.symmetric(
+        horizontal: _Style.emojiDockHorizontalPadding,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(_Style.emojiDockSurfaceOpacity),
+        border: Border(
+          top: BorderSide(
+            color: Colors.white.withOpacity(_Style.emojiSeparatorOpacity),
+            width: _Style.thinBorderWidth,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: ValueListenableBuilder<int>(
+              valueListenable: activeCategoryIndex,
+              builder: (context, activeIndex, _) {
+                return Row(
+                  children: [
+                    for (int i = 0; i < categories.length; i++)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onCategoryTap(i),
+                          child: SizedBox(
+                            height: _Style.emojiDockHeight,
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration: _Style.switchDuration,
+                                curve: Curves.easeOutCubic,
+                                width: _Style.emojiDockIndicatorWidth,
+                                height: _Style.emojiDockIndicatorHeight,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    _Style.emojiDockIndicatorRadius,
+                                  ),
+                                  color: activeIndex == i
+                                      ? _Style.accentColor.withOpacity(
+                                          _Style.emojiActiveSurfaceOpacity,
+                                        )
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: activeIndex == i
+                                        ? _Style.accentColor.withOpacity(
+                                            _Style.emojiActiveBorderOpacity,
+                                          )
+                                        : Colors.transparent,
+                                    width: _Style.thinBorderWidth,
+                                  ),
+                                ),
+                                child: Icon(
+                                  categories[i].icon,
+                                  size: _Style.emojiDockIconSize,
+                                  color: activeIndex == i
+                                      ? _Style.accentColor
+                                      : _Style.iconColor,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ],
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          _Style.emojiPanelInnerPadding,
-                          hasRecent ? 8 : 14,
-                          _Style.emojiPanelInnerPadding,
-                          6,
-                        ),
-                        sliver: const SliverToBoxAdapter(
-                          child: _EmojiSectionHeader(title: 'All Emojis'),
-                        ),
                       ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(
-                          _Style.emojiPanelInnerPadding,
-                          0,
-                          _Style.emojiPanelInnerPadding,
-                          14,
-                        ),
-                        sliver: SliverGrid(
-                          gridDelegate: _gridDelegate,
-                          delegate: SliverChildBuilderDelegate(
-                            (_, index) {
-                              final emoji = _emojiCatalog[index];
-                              return _EmojiCellWidget(
-                                key: ValueKey('all_$emoji'),
-                                emoji: emoji,
-                                onTap: () => onEmojiSelected(emoji),
-                              );
-                            },
-                            childCount: _emojiCatalog.length,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Container(
+            width: _Style.thinBorderWidth,
+            height: _Style.emojiDockDividerHeight,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            color: Colors.white.withOpacity(_Style.emojiSeparatorOpacity),
+          ),
+          _EmojiBackspaceButton(onBackspace: onBackspace),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmojiBackspaceButton extends StatefulWidget {
+  final VoidCallback onBackspace;
+
+  const _EmojiBackspaceButton({required this.onBackspace});
+
+  @override
+  State<_EmojiBackspaceButton> createState() => _EmojiBackspaceButtonState();
+}
+
+class _EmojiBackspaceButtonState extends State<_EmojiBackspaceButton> {
+  Timer? _repeatTimer;
+  bool _isPressed = false;
+
+  void _setPressed(bool value) {
+    if (_isPressed == value) return;
+    setState(() => _isPressed = value);
+  }
+
+  void _startContinuousDelete() {
+    _stopContinuousDelete();
+    widget.onBackspace();
+    _repeatTimer = Timer.periodic(
+      _Style.emojiBackspaceRepeatInterval,
+      (_) => widget.onBackspace(),
+    );
+  }
+
+  void _stopContinuousDelete() {
+    _repeatTimer?.cancel();
+    _repeatTimer = null;
+  }
+
+  @override
+  void dispose() {
+    _stopContinuousDelete();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onBackspace,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () {
+        _stopContinuousDelete();
+        _setPressed(false);
+      },
+      onLongPressStart: (_) {
+        _setPressed(true);
+        _startContinuousDelete();
+      },
+      onLongPressEnd: (_) {
+        _stopContinuousDelete();
+        _setPressed(false);
+      },
+      onLongPressCancel: () {
+        _stopContinuousDelete();
+        _setPressed(false);
+      },
+      child: SizedBox(
+        width: _Style.emojiBackspaceButtonWidth,
+        height: _Style.emojiDockHeight,
+        child: Center(
+          child: AnimatedContainer(
+            duration: _Style.emojiPressDuration,
+            curve: Curves.easeOut,
+            width: _Style.emojiDockIndicatorWidth,
+            height: _Style.emojiDockIndicatorHeight,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(_Style.emojiDockIndicatorRadius),
+              color: _isPressed
+                  ? Colors.white.withOpacity(_Style.emojiPressSurfaceOpacity)
+                  : Colors.transparent,
+            ),
+            child: AnimatedScale(
+              scale: _isPressed ? _Style.emojiPressScale : 1.0,
+              duration: _Style.emojiPressDuration,
+              curve: Curves.easeOut,
+              child: Icon(
+                CupertinoIcons.delete_left,
+                size: _Style.emojiBackspaceIconSize,
+                color: _isPressed ? _Style.textColor : _Style.iconColor,
               ),
             ),
           ),
@@ -880,8 +1389,8 @@ class _EmojiSectionHeader extends StatelessWidget {
         color: Colors.white.withOpacity(_Style.emojiSectionLabelOpacity),
         fontSize: _Style.emojiSectionLabelSize,
         fontWeight: FontWeight.w500,
-        letterSpacing: 0.3,
-        height: 1.2,
+        letterSpacing: 0.35,
+        height: 1.1,
       ),
     );
   }
@@ -909,17 +1418,22 @@ class _EmojiCellWidgetState extends State<_EmojiCellWidget> {
     setState(() => _isPressed = value);
   }
 
+  void _handleTap() {
+    HapticFeedback.selectionClick();
+    widget.onTap();
+  }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
+      onTap: _handleTap,
       onTapDown: (_) => _setPressed(true),
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),
       child: AnimatedContainer(
         duration: _Style.emojiPressDuration,
-        curve: Curves.easeOut,
+        curve: Curves.easeOutCubic,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(_Style.emojiCellRadius),
@@ -930,12 +1444,23 @@ class _EmojiCellWidgetState extends State<_EmojiCellWidget> {
         child: AnimatedScale(
           scale: _isPressed ? _Style.emojiPressScale : 1.0,
           duration: _Style.emojiPressDuration,
-          curve: Curves.easeOut,
-          child: Text(
-            widget.emoji,
-            style: const TextStyle(
-              fontSize: _Style.emojiGlyphSize,
-              height: 1.15,
+          curve: Curves.easeOutCubic,
+          child: Center(
+            child: Text(
+              widget.emoji,
+              textAlign: TextAlign.center,
+              textScaler: TextScaler.noScaling,
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
+              style: const TextStyle(
+                fontFamily: _Style.emojiFontFamily,
+                fontSize: _Style.emojiGlyphSize,
+                height: _Style.emojiGlyphLineHeight,
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
             ),
           ),
         ),
