@@ -17,17 +17,25 @@ class _Style {
   static const Color accentColor = Color(0xFFEDE8DF);
   static const Color onAccentColor = Color(0xFF111112);
   static const Color textColor = accentColor;
-  static const Color hintTextColor = Color(0xFF8A8781);
-  static const Color iconColor = Color(0xFF8A8781);
+  static const Color hintTextColor = Color(0xFF9A968F);
+  static const Color iconColor = Color(0xFF9A968F);
   static const Color controlIconColor = Color(0xFFB4B0A8);
   static const Color mutedTextColor = Color(0xFFA8A49D);
-  static const Color pieceColor = Color(0xFF151517);
-  static const Color panelColor = Color(0xFF0E0E10);
-  static const Color controlColor = Color(0xFF1C1C1E);
-  static const Color raisedColor = Color(0xFF242427);
+  static const Color pieceColor = Color(0xFF222222);
+  static const Color panelColor = Color(0xFF222222);
+  static const Color controlColor = Color(0xFF2E2E2E);
+  static const Color raisedColor = Color(0xFF3A3A3A);
 
-  static const double borderRadius = 28.0;
-  static const double pieceRadius = 30.0;
+  static const double borderRadius = 36.0;
+
+  /// أقصى عرض على التابلت والوضع الأفقي.
+  static const double maxWidth = 560.0;
+
+  /// حجم الدواير حسب عرض الشاشة (40 → 48).
+  static double controlSize(BuildContext context) =>
+      (MediaQuery.sizeOf(context).shortestSide * 0.112)
+          .clamp(40.0, 48.0)
+          .toDouble();
 
   /// الحد بوحدات UTF-16. لازم نفس الرقم يتفرض في database rules.
   static const int maxMessageLength = 4000;
@@ -37,8 +45,6 @@ class _Style {
   static const double piecePadding = 8.0;
   static const double thinBorderWidth = 0.5;
 
-  static const double controlHeight = 44.0;
-  static const double controlRadius = controlHeight / 2;
 
   static const double emojiButtonSize = 36.0;
   static const double emojiTouchWidth = 44.0;
@@ -65,7 +71,6 @@ class _Style {
   static const double emojiPanelBottomSpacing = 10.0;
   static const double emojiPanelInnerPadding = 10.0;
 
-  static const int emojiGridColumns = 7;
   static const int emojiRecentCap = 14;
   static const double emojiGridSpacing = 4.0;
   static const double emojiGlyphSize = 27.0;
@@ -444,7 +449,8 @@ class _ChatInputState extends State<ChatInput> with WidgetsBindingObserver {
       mainAxisSize: MainAxisSize.min,
       children: [
         // قطعة الكتابة: الرد جزء منها مش كارت منفصل.
-        Padding(
+        Container(
+          constraints: const BoxConstraints(maxWidth: _Style.maxWidth),
           padding: const EdgeInsets.fromLTRB(
             _Style.horizontalOuterPadding,
             8,
@@ -454,7 +460,9 @@ class _ChatInputState extends State<ChatInput> with WidgetsBindingObserver {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: _Style.pieceColor,
-              borderRadius: BorderRadius.circular(_Style.pieceRadius),
+              borderRadius: BorderRadius.circular(
+                _Style.controlSize(context) / 2 + _Style.piecePadding,
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.all(_Style.piecePadding),
@@ -544,11 +552,18 @@ class _TextFieldWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = _Style.controlSize(context);
+    final line = MediaQuery.textScalerOf(context).scale(_Style.inputFontSize) *
+        _Style.inputLineHeight;
+    final verticalPadding = math.max(8.0, (size - line) / 2);
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+
     return Container(
-      constraints: const BoxConstraints(minHeight: _Style.controlHeight),
+      constraints: BoxConstraints(minHeight: size),
       decoration: BoxDecoration(
         color: _Style.controlColor,
-        borderRadius: BorderRadius.circular(_Style.controlRadius),
+        borderRadius: BorderRadius.circular(size / 2),
       ),
       padding: const EdgeInsetsDirectional.only(start: 6),
       child: Row(
@@ -556,13 +571,13 @@ class _TextFieldWidget extends StatelessWidget {
         children: [
           Expanded(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _Style.controlHeight),
+              constraints: BoxConstraints(minHeight: size),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextField(
                   controller: controller,
                   focusNode: focusNode,
-                  maxLines: 4,
+                  maxLines: landscape ? 3 : 6,
                   minLines: 1,
                   inputFormatters: [_MessageLimitFormatter()],
                   textDirection: textDirection,
@@ -575,16 +590,19 @@ class _TextFieldWidget extends StatelessWidget {
                   cursorColor: _Style.accentColor,
                   keyboardType: TextInputType.multiline,
                   textInputAction: TextInputAction.newline,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Message...',
-                    hintStyle: TextStyle(
+                    hintStyle: const TextStyle(
                       color: _Style.hintTextColor,
                       fontSize: _Style.hintFontSize,
                       height: _Style.inputLineHeight,
                     ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: verticalPadding,
+                    ),
                   ),
                 ),
               ),
@@ -599,7 +617,7 @@ class _TextFieldWidget extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: SizedBox(
               width: _Style.emojiTouchWidth,
-              height: _Style.controlHeight,
+              height: size,
               child: Center(
                 child: AnimatedContainer(
                   duration: _Style.switchDuration,
@@ -649,9 +667,11 @@ class _SendOrMicButtonWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = _Style.controlSize(context);
+
     return SizedBox(
-      width: _Style.controlHeight,
-      height: _Style.controlHeight,
+      width: size,
+      height: size,
       child: AnimatedSwitcher(
         duration: _Style.switchDuration,
         transitionBuilder: (child, anim) => FadeTransition(
@@ -669,8 +689,8 @@ class _SendOrMicButtonWidget extends StatelessWidget {
                 child: GestureDetector(
                   onTap: onSend,
                   child: Container(
-                    width: _Style.controlHeight,
-                    height: _Style.controlHeight,
+                    width: size,
+                    height: size,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
@@ -689,8 +709,8 @@ class _SendOrMicButtonWidget extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _comingSoon(context),
                 child: Container(
-                  width: _Style.controlHeight,
-                  height: _Style.controlHeight,
+                  width: size,
+                  height: size,
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
@@ -789,6 +809,8 @@ class _AttachButtonWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = _Style.controlSize(context);
+
     return Semantics(
       button: true,
       label: 'إرفاق',
@@ -796,8 +818,8 @@ class _AttachButtonWidget extends StatelessWidget {
         onTap: () => _comingSoon(context),
         behavior: HitTestBehavior.opaque,
         child: Container(
-          width: _Style.controlHeight,
-          height: _Style.controlHeight,
+          width: size,
+          height: size,
           decoration: const BoxDecoration(
             shape: BoxShape.circle,
             color: _Style.controlColor,
@@ -848,13 +870,10 @@ class _EmojiPanelWidget extends StatefulWidget {
 }
 
 class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
-  static const SliverGridDelegateWithFixedCrossAxisCount _gridDelegate =
-      SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: _Style.emojiGridColumns,
-    mainAxisSpacing: _Style.emojiGridSpacing,
-    crossAxisSpacing: _Style.emojiGridSpacing,
-    childAspectRatio: 1.0,
-  );
+  /// عدد الأعمدة حسب العرض.
+  int _columns = 7;
+
+  int _columnsForWidth(double width) => (width / 50).floor().clamp(6, 11).toInt();
 
   static const LinearGradient _viewportFadeGradient = LinearGradient(
     begin: Alignment.topCenter,
@@ -971,8 +990,8 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
   double _cellSizeForWidth(double viewportWidth) {
     final gridWidth =
         (viewportWidth - (_Style.emojiPanelInnerPadding * 2)).clamp(1.0, double.infinity);
-    final totalSpacing = _Style.emojiGridSpacing * (_Style.emojiGridColumns - 1);
-    return (gridWidth - totalSpacing) / _Style.emojiGridColumns;
+    final totalSpacing = _Style.emojiGridSpacing * (_columns - 1);
+    return (gridWidth - totalSpacing) / _columns;
   }
 
   double _gridHeightForRows(int rows, double cellSize) {
@@ -999,7 +1018,7 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
     for (int i = 0; i < categories.length; i++) {
       offsets.add(cursor);
       final topPad = i == 0 ? _Style.emojiScrollTopPadding : 0.0;
-      final rows = (categories[i].emojis.length / _Style.emojiGridColumns).ceil();
+      final rows = (categories[i].emojis.length / _columns).ceil();
       final gridHeight = _gridHeightForRows(rows, cellSize);
       final bottomPad =
           i == categories.length - 1 ? _Style.emojiScrollBottomPadding : _Style.emojiSectionGap;
@@ -1081,7 +1100,8 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
         padding: const EdgeInsets.symmetric(
           horizontal: _Style.horizontalOuterPadding,
         ),
-        child: SizedBox(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: _Style.maxWidth),
           height: widget.height,
           child: Material(
             color: _Style.panelColor,
@@ -1095,6 +1115,7 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
                           if (_lastViewportWidth != constraints.maxWidth ||
                               _sectionOffsets.length != _categories.length) {
                             _lastViewportWidth = constraints.maxWidth;
+                            _columns = _columnsForWidth(constraints.maxWidth);
                             _sectionOffsets = _computeSectionOffsets(
                               constraints.maxWidth,
                               _categories,
@@ -1144,7 +1165,12 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
                                             : (hasRecent && i == 0 ? 0.0 : _Style.emojiSectionGap),
                                       ),
                                       sliver: SliverGrid(
-                                        gridDelegate: _gridDelegate,
+                                        gridDelegate:
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: _columns,
+                                          mainAxisSpacing: _Style.emojiGridSpacing,
+                                          crossAxisSpacing: _Style.emojiGridSpacing,
+                                        ),
                                         delegate: SliverChildBuilderDelegate(
                                           (_, index) {
                                             final emoji = _categories[i].emojis[index];
