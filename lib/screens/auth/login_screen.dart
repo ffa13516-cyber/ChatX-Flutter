@@ -19,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
 
   Future<void> _login() async {
+    if (_isLoading) return;
     final phone = _phoneController.text.trim();
     if (phone.length < 7) {
       _showSnack('Enter a valid phone number');
@@ -28,31 +29,20 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      UserModel? user;
-      
-      try {
-        user = await FirebaseRepo.getUserByPhone(phone)
-            .timeout(const Duration(seconds: 8));
-      } catch (e) {
-        user = null;
-      }
+      // أي خطأ أو timeout هنا لازم يوقف الدخول: "معرفتش أقرا" مش معناها
+      // "المستخدم مش موجود"، وإلا بيتعمل حساب مكرر لنفس الرقم.
+      UserModel? user = await FirebaseRepo.getUserByPhone(phone)
+          .timeout(const Duration(seconds: 8));
 
       if (user == null) {
-        final uid = DateTime.now().millisecondsSinceEpoch.toString();
-        final name = 'User ${phone.substring(phone.length - 4)}';
         user = UserModel(
-          uid: uid,
+          uid: DateTime.now().millisecondsSinceEpoch.toString(),
           phoneNumber: phone,
-          displayName: name,
+          displayName: 'User ${phone.substring(phone.length - 4)}',
           lastSeen: DateTime.now().millisecondsSinceEpoch,
           isOnline: true,
         );
-        try {
-          await FirebaseRepo.saveUser(user)
-              .timeout(const Duration(seconds: 8));
-        } catch (e) {
-          // Continue even if save fails
-        }
+        await FirebaseRepo.saveUser(user).timeout(const Duration(seconds: 8));
       }
 
       await SessionManager.instance.saveSession(
@@ -73,10 +63,17 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
-      _showSnack('Error: ${e.toString()}');
+      debugPrint('Login failed: $e');
+      if (mounted) _showSnack('تعذّر تسجيل الدخول. راجع النت وحاول تاني.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    super.dispose();
   }
 
   void _showSnack(String msg) {
@@ -135,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 32),
                 const Center(
                   child: Text(
-                    'Welcome to ChatX ðŸ‘‹',
+                    'Welcome to ChatX 👋',
                     style: TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 26,
