@@ -3,7 +3,9 @@
 // ============================================================
 
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,73 +13,44 @@ import 'package:chatx/screens/chat/models/message_model.dart';
 
 // --- Constants & Styles ---
 class _Style {
-  static const Color accentColor = Color(0xFF007AFF);
-  static const Color textColor = Colors.white;
-  static const Color hintTextColor = Colors.white38;
-  static const Color backgroundColor = Colors.black;
-  static const Color iconColor = Colors.white54;
-  static const Color micIconColor = Color(0xD9FFFFFF);
-  static const Color attachContentColor = Colors.white60;
+  // Monolith: أسود فحمي + عاجي، من غير إزاز ولا إضاءة.
+  static const Color accentColor = Color(0xFFEDE8DF);
+  static const Color onAccentColor = Color(0xFF111112);
+  static const Color textColor = accentColor;
+  static const Color hintTextColor = Color(0xFF8A8781);
+  static const Color iconColor = Color(0xFF8A8781);
+  static const Color controlIconColor = Color(0xFFB4B0A8);
+  static const Color mutedTextColor = Color(0xFFA8A49D);
+  static const Color pieceColor = Color(0xFF151517);
+  static const Color panelColor = Color(0xFF0E0E10);
+  static const Color controlColor = Color(0xFF1C1C1E);
+  static const Color raisedColor = Color(0xFF242427);
 
   static const double borderRadius = 28.0;
+  static const double pieceRadius = 30.0;
+
+  /// الحد بوحدات UTF-16. لازم نفس الرقم يتفرض في database rules.
+  static const int maxMessageLength = 4000;
+  static const Duration draftDebounce = Duration(milliseconds: 500);
+
   static const double horizontalOuterPadding = 10.0;
-  static const double compactVerticalPadding = 8.0;
-  static const double barHorizontalPadding = 8.0;
+  static const double piecePadding = 8.0;
   static const double thinBorderWidth = 0.5;
 
-  // Shared glassmorphic surface parity (Input Bar + Emoji Panel)
-  static const double glassBlurSigma = 30.0;
-  static const double glassGradientStartOpacity = 0.10;
-  static const double glassGradientEndOpacity = 0.03;
-  static const double glassBorderOpacity = 0.08;
-
-  static ImageFilter get glassBlurFilter => ImageFilter.blur(
-        sigmaX: glassBlurSigma,
-        sigmaY: glassBlurSigma,
-      );
-
-  static BoxDecoration glassSurfaceDecoration({
-    double radius = borderRadius,
-  }) =>
-      BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        gradient: LinearGradient(
-          colors: [
-            Colors.white.withOpacity(glassGradientStartOpacity),
-            Colors.white.withOpacity(glassGradientEndOpacity),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: Colors.white.withOpacity(glassBorderOpacity),
-          width: thinBorderWidth,
-        ),
-      );
-
-  static const double controlHeight = 40.0;
+  static const double controlHeight = 44.0;
   static const double controlRadius = controlHeight / 2;
-  static const double innerControlHeight = controlHeight - (thinBorderWidth * 2);
 
-  static const double emojiButtonSize = 32.0;
-  static const double emojiTouchWidth = 36.0;
+  static const double emojiButtonSize = 36.0;
+  static const double emojiTouchWidth = 44.0;
   static const double emojiIconSize = 19.0;
-  static const double micIconSize = 19.0;
-  static const double sendIconSize = 18.0;
-  static const double attachIconSize = 16.0;
+  static const double micIconSize = 20.0;
+  static const double sendIconSize = 20.0;
+  static const double attachIconSize = 20.0;
 
-  static const double inputFontSize = 14.0;
-  static const double hintFontSize = 13.0;
+  static const double inputFontSize = 15.0;
+  static const double hintFontSize = 15.0;
   static const double inputLineHeight = 1.35;
 
-  static const double fieldSurfaceOpacity = 0.035;
-  static const double fieldBorderOpacity = 0.05;
-  static const double controlSurfaceOpacity = 0.06;
-  static const double controlBorderOpacity = 0.10;
-  static const double micSurfaceOpacity = 0.08;
-  static const double micBorderOpacity = 0.12;
-  static const double emojiActiveSurfaceOpacity = 0.16;
-  static const double emojiActiveBorderOpacity = 0.30;
 
   // Optional custom emoji font hook (set family name from pubspec.yaml)
   static const String? emojiFontFamily = null;
@@ -86,7 +59,8 @@ class _Style {
   static const double emojiPanelRadius = borderRadius;
   static const double emojiPanelDefaultHeight = 270.0;
   static const double emojiPanelMinHeight = 240.0;
-  static const double emojiPanelMaxHeight = 340.0;
+  static const double emojiPanelMaxHeight = 420.0;
+  static const double emojiPanelMaxScreenFraction = 0.45;
   static const double keyboardCaptureMinInset = 120.0;
   static const double emojiPanelBottomSpacing = 10.0;
   static const double emojiPanelInnerPadding = 10.0;
@@ -110,14 +84,12 @@ class _Style {
   static const double emojiSeparatorOpacity = 0.07;
 
   // Emoji bottom category dock styling
-  static const double emojiDockHeight = 42.0;
+  static const double emojiDockHeight = 48.0;
   static const double emojiDockHorizontalPadding = 8.0;
-  static const double emojiDockSurfaceOpacity = 0.03;
   static const double emojiDockIconSize = 18.5;
-  static const double emojiDockIndicatorWidth = 34.0;
-  static const double emojiDockIndicatorHeight = 28.0;
+  static const double emojiDockIndicatorWidth = 36.0;
+  static const double emojiDockIndicatorHeight = 36.0;
   static const double emojiDockIndicatorRadius = 14.0;
-  static const double emojiDockDividerHeight = 18.0;
   static const double emojiBackspaceButtonWidth = 42.0;
   static const double emojiBackspaceIconSize = 19.0;
 
@@ -126,7 +98,57 @@ class _Style {
   static const Duration emojiPanelCloseDuration = Duration(milliseconds: 180);
   static const Duration emojiPressDuration = Duration(milliseconds: 85);
   static const Duration emojiCategoryScrollDuration = Duration(milliseconds: 260);
-  static const Duration emojiBackspaceRepeatInterval = Duration(milliseconds: 70);
+  static const Duration emojiBackspaceRepeatInterval = Duration(milliseconds: 90);
+}
+
+/// في الذاكرة بس، وبتتمسح عند تسجيل الخروج.
+final List<String> _sessionRecentEmojis = <String>[];
+
+/// بيقص النص على حدود الـ graphemes عشان مفيش إيموجي يتقطع نصين.
+String _clip(String text) {
+  if (text.length <= _Style.maxMessageLength) return text;
+  final buffer = StringBuffer();
+  for (final g in text.characters) {
+    if (buffer.length + g.length > _Style.maxMessageLength) break;
+    buffer.write(g);
+  }
+  return buffer.toString();
+}
+
+/// حروف Bidi override/embedding اللي ممكن تزوّر شكل النص.
+final RegExp _bidiOverrides = RegExp(r'[\u202A-\u202E]');
+
+/// حروف مش مرئية: رسالة مكونة منها بس تعتبر فاضية.
+final RegExp _invisible =
+    RegExp(r'[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]');
+
+bool _isBlank(String text) => text.replaceAll(_invisible, '').trim().isEmpty;
+
+final RegExp _firstStrong = RegExp(
+    r'[A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]');
+final RegExp _rtlChar =
+    RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]');
+
+/// اتجاه النص حسب أول حرف لغوي (عشان العربي يتكتب صح).
+TextDirection? _directionOf(String text) {
+  final m = _firstStrong.firstMatch(text);
+  if (m == null) return null;
+  return _rtlChar.hasMatch(m[0]!) ? TextDirection.rtl : TextDirection.ltr;
+}
+
+class _MessageLimitFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    if (newValue.text.length <= _Style.maxMessageLength) return newValue;
+    // الحقل مليان: ارفض الإضافة بدل ما نقص آخر الرسالة.
+    if (oldValue.text.length >= _Style.maxMessageLength) return oldValue;
+    final clipped = _clip(newValue.text);
+    return TextEditingValue(
+      text: clipped,
+      selection: TextSelection.collapsed(offset: clipped.length),
+    );
+  }
 }
 
 class ChatInput extends StatefulWidget {
@@ -141,6 +163,7 @@ class ChatInput extends StatefulWidget {
   /// بيتنادى مع كل تغيير في النص لحفظ المسودة.
   final ValueChanged<String>? onDraftChanged;
 
+  /// مهم: ابعت key: ValueKey(chatId) عشان مسودة شات متتنقلش لشات تاني.
   const ChatInput({
     super.key,
     required this.onSend,
@@ -150,46 +173,87 @@ class ChatInput extends StatefulWidget {
     this.onDraftChanged,
   });
 
+  /// ناديها عند تسجيل الخروج أو تبديل الحساب.
+  static void clearSessionData() => _sessionRecentEmojis.clear();
+
   @override
   State<ChatInput> createState() => _ChatInputState();
 }
 
-class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMixin {
+class _ChatInputState extends State<ChatInput> with WidgetsBindingObserver {
   static double _sessionKeyboardHeight = _Style.emojiPanelDefaultHeight;
-  static final List<String> _sessionRecentEmojis = <String>[];
 
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
 
-  late final AnimationController _animController;
-  late final Animation<double> _sendAnimation;
-
+  Timer? _draftTimer;
+  String _lastText = '';
   bool _hasText = false;
   bool _showEmoji = false;
-  double _keyboardHeight = _sessionKeyboardHeight;
+  TextDirection? _direction;
   double _lastViewInset = 0.0;
+  ui.FlutterView? _view;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
+    WidgetsBinding.instance.addObserver(this);
+    final draft = _clip(widget.initialDraft);
+    _controller.value = TextEditingValue(
+      text: draft,
+      selection: TextSelection.collapsed(offset: draft.length),
     );
-    _sendAnimation = CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutBack,
-    );
-    // المسودة لازم تتحط قبل addListener عشان منعملش setState جوه initState.
-    _controller.text = widget.initialDraft;
-    _hasText = _controller.text.trim().isNotEmpty;
-    if (_hasText) _animController.value = 1;
+    _lastText = draft;
+    _hasText = !_isBlank(draft);
+    _direction = _directionOf(draft);
 
     _controller.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
   }
 
-  /// لو الكيبورد فتح (المستخدم داس على الحقل) اقفل لوحة الإيموجي.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _view = View.of(context);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // اختيار رسالة للرد يفتح الكيبورد على طول.
+    final id = widget.replyMessage?.id;
+    if (id != null && id != oldWidget.replyMessage?.id) {
+      _focusNode.requestFocus();
+    }
+  }
+
+  /// بنقرا الـ inset من الـ View نفسه: الـ Scaffold بيصفّره في MediaQuery،
+  /// وكده كمان مش بنعمل rebuild مع كل frame في حركة الكيبورد.
+  @override
+  void didChangeMetrics() {
+    final view = _view;
+    if (view == null) return;
+    final ratio = view.devicePixelRatio;
+    final inset = view.viewInsets.bottom / ratio;
+    if (!_showEmoji &&
+        inset >= _lastViewInset &&
+        inset >= _Style.keyboardCaptureMinInset) {
+      final safeBottom = math.max(
+        view.viewPadding.bottom / ratio,
+        _Style.emojiPanelBottomSpacing,
+      );
+      _sessionKeyboardHeight = (inset - safeBottom)
+          .clamp(_Style.emojiPanelMinHeight, _Style.emojiPanelMaxHeight)
+          .toDouble();
+    }
+    _lastViewInset = inset;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _flushDraft();
+  }
+
   void _onFocusChanged() {
     if (_focusNode.hasFocus && _showEmoji) {
       setState(() => _showEmoji = false);
@@ -197,49 +261,101 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
   }
 
   void _onTextChanged() {
-    widget.onDraftChanged?.call(_controller.text);
+    final text = _controller.text;
+    // الـ listener بيتنادى كمان مع حركة المؤشر، فنتجاهلها.
+    if (text == _lastText) return;
+    _lastText = text;
 
-    final hasText = _controller.text.trim().isNotEmpty;
-    if (hasText == _hasText) return;
-
-    setState(() => _hasText = hasText);
-
-    if (hasText) {
-      _animController.forward();
+    _draftTimer?.cancel();
+    if (text.isEmpty) {
+      _draftTimer = null;
+      widget.onDraftChanged?.call('');
     } else {
-      _animController.reverse();
+      _draftTimer = Timer(_Style.draftDebounce, _flushDraft);
     }
+
+    final hasText = !_isBlank(text);
+    final direction = _directionOf(text);
+    if (hasText != _hasText || direction != _direction) {
+      setState(() {
+        _hasText = hasText;
+        _direction = direction;
+      });
+    }
+  }
+
+  void _flushDraft() {
+    if (_draftTimer == null) return;
+    _draftTimer!.cancel();
+    _draftTimer = null;
+    widget.onDraftChanged?.call(_lastText);
   }
 
   @override
   void dispose() {
+    _flushDraft();
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onTextChanged);
     _focusNode.removeListener(_onFocusChanged);
     _controller.dispose();
     _focusNode.dispose();
-    _animController.dispose();
     super.dispose();
   }
 
-  Future<void> _send() async {
-    final text = _controller.text.trim();
-    if (text.isEmpty) return;
+  void _setText(String text) {
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 
-    // الجزء المتزامن من onSend بيلقط الـ reply الحالي قبل ما يتمسح.
-    final pending = widget.onSend(text, widget.replyMessage?.id);
+  Future<void> _send() async {
+    final text = _controller.text.replaceAll(_bidiOverrides, '').trim();
+    if (_isBlank(text)) return;
+
+    final replyId = widget.replyMessage?.id;
+    final saveDraft = widget.onDraftChanged;
+    // Future.sync بيمسك الـ exception حتى لو اترمى قبل أول await.
+    final pending = Future<bool>.sync(() => widget.onSend(text, replyId));
 
     _controller.clear();
-    // مفيش requestFocus لو لوحة الإيموجي مفتوحة (كان بيفتح الكيبورد فوقها).
     if (!_showEmoji) _focusNode.requestFocus();
 
-    final ok = await pending;
-    // لو الإرسال فشل: رجّع النص (إلا لو المستخدم بدأ يكتب حاجة تانية).
-    if (!ok && mounted && _controller.text.isEmpty) {
-      _controller.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
+    var ok = false;
+    try {
+      ok = await pending;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
       );
     }
+    if (ok) return;
+
+    if (!mounted) {
+      // المستخدم خرج من الشات: احفظ النص الفاشل في المسودة.
+      saveDraft?.call(
+        _clip(_lastText.isEmpty ? text : '$text\n$_lastText'),
+      );
+      return;
+    }
+    if (_controller.text.isEmpty) {
+      _setText(text);
+      return;
+    }
+    // المستخدم بيكتب حاجة تانية: منضيعش الرسالة الفاشلة.
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('الرسالة متبعتتش'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'استرجاع',
+          onPressed: () {
+            if (!mounted) return;
+            _setText(_clip('$text\n${_controller.text}'));
+          },
+        ),
+      ),
+    );
   }
 
   void _toggleEmoji() {
@@ -254,29 +370,24 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
   void _onEmojiSelected(String emoji) {
     final text = _controller.text;
     final selection = _controller.selection;
+    final start = selection.isValid ? selection.start : text.length;
+    final end = selection.isValid ? selection.end : text.length;
 
-    if (selection.start >= 0 && selection.end >= 0) {
-      final newText = text.replaceRange(selection.start, selection.end, emoji);
-      _controller.value = TextEditingValue(
-        text: newText,
-        selection: TextSelection.collapsed(
-          offset: selection.start + emoji.length, // UTF-16 units مش graphemes
-        ),
-      );
-    } else {
-      _controller.text = text + emoji;
+    final newText = text.replaceRange(start, end, emoji);
+    if (newText.length > _Style.maxMessageLength) return;
+
+    _controller.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+    );
+
+    // من غير setState: لوحة الإيموجي بتعرض نسخة ثابتة لحد ما تتقفل.
+    _sessionRecentEmojis
+      ..remove(emoji)
+      ..insert(0, emoji);
+    if (_sessionRecentEmojis.length > _Style.emojiRecentCap) {
+      _sessionRecentEmojis.removeLast();
     }
-
-    setState(() {
-      _sessionRecentEmojis.remove(emoji);
-      _sessionRecentEmojis.insert(0, emoji);
-      if (_sessionRecentEmojis.length > _Style.emojiRecentCap) {
-        _sessionRecentEmojis.removeRange(
-          _Style.emojiRecentCap,
-          _sessionRecentEmojis.length,
-        );
-      }
-    });
   }
 
   void _onBackspace() {
@@ -318,65 +429,62 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
   // --- Build ---
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    if (!_showEmoji &&
-        bottomInset >= _lastViewInset &&
-        bottomInset >= _Style.keyboardCaptureMinInset) {
-      final clampedHeight = bottomInset
-          .clamp(_Style.emojiPanelMinHeight, _Style.emojiPanelMaxHeight)
-          .toDouble();
-      _keyboardHeight = clampedHeight;
-      _sessionKeyboardHeight = clampedHeight;
-    }
-    _lastViewInset = bottomInset;
+    final panelHeight = math.min(
+      _sessionKeyboardHeight,
+      MediaQuery.sizeOf(context).height * _Style.emojiPanelMaxScreenFraction,
+    );
 
-    return Column(
+    // زرار الرجوع يقفل لوحة الإيموجي الأول.
+    return PopScope(
+      canPop: !_showEmoji,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _showEmoji) setState(() => _showEmoji = false);
+      },
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.replyMessage != null)
-          _ReplyPreviewWidget(
-            message: widget.replyMessage!,
-            onCancel: widget.onCancelReply,
-          ),
-
+        // قطعة الكتابة: الرد جزء منها مش كارت منفصل.
         Padding(
           padding: const EdgeInsets.fromLTRB(
             _Style.horizontalOuterPadding,
-            12,
+            8,
             _Style.horizontalOuterPadding,
-            12,
+            8,
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_Style.borderRadius),
-            child: BackdropFilter(
-              filter: _Style.glassBlurFilter,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _Style.barHorizontalPadding,
-                  vertical: _Style.compactVerticalPadding,
-                ),
-                decoration: _Style.glassSurfaceDecoration(),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    const _AttachButtonWidget(),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _TextFieldWidget(
-                        controller: _controller,
-                        focusNode: _focusNode,
-                        onEmojiToggle: _toggleEmoji,
-                        showEmoji: _showEmoji,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _Style.pieceColor,
+              borderRadius: BorderRadius.circular(_Style.pieceRadius),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(_Style.piecePadding),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.replyMessage != null)
+                    _ReplyPreviewWidget(
+                      message: widget.replyMessage!,
+                      onCancel: widget.onCancelReply,
+                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const _AttachButtonWidget(),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _TextFieldWidget(
+                          controller: _controller,
+                          focusNode: _focusNode,
+                          onEmojiToggle: _toggleEmoji,
+                          showEmoji: _showEmoji,
+                          textDirection: _direction,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _SendOrMicButtonWidget(
-                      hasText: _hasText,
-                      animation: _sendAnimation,
-                      onSend: _send,
-                    ),
-                  ],
-                ),
+                      const SizedBox(width: 8),
+                      _SendOrMicButtonWidget(hasText: _hasText, onSend: _send),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -405,7 +513,7 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
           child: _showEmoji
               ? _EmojiPanelWidget(
                   key: const ValueKey('emoji_panel_open'),
-                  height: _keyboardHeight,
+                  height: panelHeight,
                   recentEmojis: List<String>.unmodifiable(_sessionRecentEmojis),
                   onEmojiSelected: _onEmojiSelected,
                   onBackspace: _onBackspace,
@@ -413,6 +521,7 @@ class _ChatInputState extends State<ChatInput> with SingleTickerProviderStateMix
               : const SizedBox.shrink(key: ValueKey('emoji_panel_closed')),
         ),
       ],
+      ),
     );
   }
 }
@@ -423,12 +532,14 @@ class _TextFieldWidget extends StatelessWidget {
   final FocusNode focusNode;
   final VoidCallback onEmojiToggle;
   final bool showEmoji;
+  final TextDirection? textDirection;
 
   const _TextFieldWidget({
     required this.controller,
     required this.focusNode,
     required this.onEmojiToggle,
     required this.showEmoji,
+    required this.textDirection,
   });
 
   @override
@@ -436,20 +547,16 @@ class _TextFieldWidget extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: _Style.controlHeight),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(_Style.fieldSurfaceOpacity),
+        color: _Style.controlColor,
         borderRadius: BorderRadius.circular(_Style.controlRadius),
-        border: Border.all(
-          color: Colors.white.withOpacity(_Style.fieldBorderOpacity),
-          width: _Style.thinBorderWidth,
-        ),
       ),
-      padding: const EdgeInsetsDirectional.only(start: 4, end: 2),
+      padding: const EdgeInsetsDirectional.only(start: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _Style.innerControlHeight),
+              constraints: const BoxConstraints(minHeight: _Style.controlHeight),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextField(
@@ -457,8 +564,8 @@ class _TextFieldWidget extends StatelessWidget {
                   focusNode: focusNode,
                   maxLines: 4,
                   minLines: 1,
-                  maxLength: 4000, // حد مستند Firestore 1MiB — نص أطول بيفشل
-                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  inputFormatters: [_MessageLimitFormatter()],
+                  textDirection: textDirection,
                   textAlignVertical: TextAlignVertical.center,
                   style: const TextStyle(
                     color: _Style.textColor,
@@ -477,19 +584,22 @@ class _TextFieldWidget extends StatelessWidget {
                     ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                   ),
                 ),
               ),
             ),
           ),
 
-          GestureDetector(
+          Semantics(
+            button: true,
+            label: showEmoji ? 'إظهار الكيبورد' : 'إيموجي',
+            child: GestureDetector(
             onTap: onEmojiToggle,
             behavior: HitTestBehavior.opaque,
             child: SizedBox(
               width: _Style.emojiTouchWidth,
-              height: _Style.innerControlHeight,
+              height: _Style.controlHeight,
               child: Center(
                 child: AnimatedContainer(
                   duration: _Style.switchDuration,
@@ -499,15 +609,7 @@ class _TextFieldWidget extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: showEmoji
-                        ? _Style.accentColor.withOpacity(_Style.emojiActiveSurfaceOpacity)
-                        : Colors.transparent,
-                    border: Border.all(
-                      color: showEmoji
-                          ? _Style.accentColor.withOpacity(_Style.emojiActiveBorderOpacity)
-                          : Colors.transparent,
-                      width: _Style.thinBorderWidth,
-                    ),
+                    color: showEmoji ? _Style.accentColor : _Style.raisedColor,
                   ),
                   child: AnimatedSwitcher(
                     duration: _Style.switchDuration,
@@ -518,13 +620,16 @@ class _TextFieldWidget extends StatelessWidget {
                     child: Icon(
                       showEmoji ? CupertinoIcons.keyboard : CupertinoIcons.smiley,
                       key: ValueKey(showEmoji),
-                      color: showEmoji ? _Style.accentColor : _Style.iconColor,
+                      color: showEmoji
+                          ? _Style.onAccentColor
+                          : _Style.controlIconColor,
                       size: _Style.emojiIconSize,
                     ),
                   ),
                 ),
               ),
             ),
+          ),
           ),
         ],
       ),
@@ -535,12 +640,10 @@ class _TextFieldWidget extends StatelessWidget {
 // --- Send / Mic Button ---
 class _SendOrMicButtonWidget extends StatelessWidget {
   final bool hasText;
-  final Animation<double> animation;
   final VoidCallback onSend;
 
   const _SendOrMicButtonWidget({
     required this.hasText,
-    required this.animation,
     required this.onSend,
   });
 
@@ -553,37 +656,30 @@ class _SendOrMicButtonWidget extends StatelessWidget {
         duration: _Style.switchDuration,
         transitionBuilder: (child, anim) => FadeTransition(
           opacity: anim,
-          child: ScaleTransition(scale: anim, child: child),
+          child: ScaleTransition(
+            scale: anim.drive(CurveTween(curve: Curves.easeOutBack)),
+            child: child,
+          ),
         ),
         child: hasText
-            ? GestureDetector(
+            ? Semantics(
                 key: const ValueKey('send_active'),
-                onTap: onSend,
-                child: ScaleTransition(
-                  scale: animation,
+                button: true,
+                label: 'إرسال',
+                child: GestureDetector(
+                  onTap: onSend,
                   child: Container(
                     width: _Style.controlHeight,
                     height: _Style.controlHeight,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
+                    decoration: const BoxDecoration(
                       shape: BoxShape.circle,
                       color: _Style.accentColor,
-                      boxShadow: [
-                        BoxShadow(
-                          color: _Style.accentColor.withOpacity(0.28),
-                          blurRadius: 10,
-                          spreadRadius: 1,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
-                    child: const Padding(
-                      padding: EdgeInsetsDirectional.only(start: 1.5),
-                      child: Icon(
-                        Icons.send_rounded,
-                        color: Colors.white,
-                        size: _Style.sendIconSize,
-                      ),
+                    child: const Icon(
+                      Icons.arrow_upward_rounded,
+                      color: _Style.onAccentColor,
+                      size: _Style.sendIconSize,
                     ),
                   ),
                 ),
@@ -596,17 +692,13 @@ class _SendOrMicButtonWidget extends StatelessWidget {
                   width: _Style.controlHeight,
                   height: _Style.controlHeight,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(_Style.micSurfaceOpacity),
-                    border: Border.all(
-                      color: Colors.white.withOpacity(_Style.micBorderOpacity),
-                      width: _Style.thinBorderWidth,
-                    ),
+                    color: _Style.controlColor,
                   ),
                   child: const Icon(
                     CupertinoIcons.mic,
-                    color: _Style.micIconColor,
+                    color: _Style.controlIconColor,
                     size: _Style.micIconSize,
                   ),
                 ),
@@ -639,22 +731,8 @@ class _ReplyPreviewWidget extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: Colors.white.withOpacity(0.04),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.05),
-                width: _Style.thinBorderWidth,
-              ),
-            ),
-            child: Row(
+      padding: const EdgeInsetsDirectional.only(start: 10, bottom: 8),
+          child: Row(
               children: [
                 Container(
                   width: 3,
@@ -670,7 +748,10 @@ class _ReplyPreviewWidget extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        message.senderName ?? 'Unknown',
+                        (message.senderName ?? 'Unknown')
+                            .replaceAll(_bidiOverrides, ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: _Style.accentColor,
                           fontSize: 12,
@@ -679,10 +760,11 @@ class _ReplyPreviewWidget extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        previewText,
+                        previewText.replaceAll(_bidiOverrides, ''),
+                        textDirection: _directionOf(previewText),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white60, fontSize: 13),
+                        style: const TextStyle(color: _Style.mutedTextColor, fontSize: 13),
                       ),
                     ],
                   ),
@@ -692,14 +774,11 @@ class _ReplyPreviewWidget extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   child: Container(
                     padding: const EdgeInsets.all(8),
-                    child: const Icon(Icons.close_rounded, color: Colors.white54, size: 18),
+                    child: const Icon(Icons.close_rounded, color: _Style.controlIconColor, size: 18),
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -710,41 +789,24 @@ class _AttachButtonWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => _comingSoon(context),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        height: _Style.controlHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(_Style.controlSurfaceOpacity),
-          borderRadius: BorderRadius.circular(_Style.controlRadius),
-          border: Border.all(
-            color: Colors.white.withOpacity(_Style.controlBorderOpacity),
-            width: _Style.thinBorderWidth,
+    return Semantics(
+      button: true,
+      label: 'إرفاق',
+      child: GestureDetector(
+        onTap: () => _comingSoon(context),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: _Style.controlHeight,
+          height: _Style.controlHeight,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: _Style.controlColor,
           ),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.add_rounded,
-              color: _Style.attachContentColor,
-              size: _Style.attachIconSize,
-            ),
-            SizedBox(width: 4),
-            Text(
-              'New',
-              style: TextStyle(
-                color: _Style.attachContentColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                height: 1.0,
-              ),
-            ),
-          ],
+          child: const Icon(
+            Icons.add_rounded,
+            color: _Style.controlIconColor,
+            size: _Style.attachIconSize,
+          ),
         ),
       ),
     );
@@ -880,50 +942,9 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
   @override
   void initState() {
     super.initState();
+    // نسخة ثابتة: الإيموجي مبتتحركش تحت صباعك وإنت بتدوس.
     _categories = _buildCategories(widget.recentEmojis);
     _scrollController.addListener(_onScroll);
-  }
-
-  @override
-  void didUpdateWidget(covariant _EmojiPanelWidget oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final oldRecentCount = oldWidget.recentEmojis.length;
-    final newRecentCount = widget.recentEmojis.length;
-
-    _categories = _buildCategories(widget.recentEmojis);
-
-    if (_lastViewportWidth > 0) {
-      final oldRows = (oldRecentCount / _Style.emojiGridColumns).ceil();
-      final newRows = (newRecentCount / _Style.emojiGridColumns).ceil();
-
-      if (oldRows != newRows) {
-        final cellSize = _cellSizeForWidth(_lastViewportWidth);
-        final delta = _recentBlockHeight(newRows, cellSize) -
-            _recentBlockHeight(oldRows, cellSize);
-
-        if (oldRecentCount == 0 && newRecentCount > 0) {
-          final shifted = _activeCategoryIndex.value + 1;
-          _activeCategoryIndex.value = shifted.clamp(0, _categories.length - 1);
-        } else if (oldRecentCount > 0 && newRecentCount == 0) {
-          final shifted = _activeCategoryIndex.value - 1;
-          _activeCategoryIndex.value = shifted.clamp(0, _categories.length - 1);
-        }
-
-        if (_scrollController.hasClients && _scrollController.offset > 20.0 && delta != 0) {
-          final target = _scrollController.offset + delta;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_scrollController.hasClients) return;
-            final clamped = target.clamp(
-              0.0,
-              _scrollController.position.maxScrollExtent,
-            );
-            _scrollController.jumpTo(clamped);
-          });
-        }
-      }
-
-      _sectionOffsets = _computeSectionOffsets(_lastViewportWidth, _categories);
-    }
   }
 
   @override
@@ -1049,7 +1070,7 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final hasRecent = widget.recentEmojis.isNotEmpty;
+    final hasRecent = _categories.first.id == 'recent';
 
     return SafeArea(
       top: false,
@@ -1062,15 +1083,11 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
         ),
         child: SizedBox(
           height: widget.height,
-          child: ClipRRect(
+          child: Material(
+            color: _Style.panelColor,
             borderRadius: BorderRadius.circular(_Style.emojiPanelRadius),
-            child: BackdropFilter(
-              filter: _Style.glassBlurFilter,
-              child: Container(
-                decoration: _Style.glassSurfaceDecoration(
-                  radius: _Style.emojiPanelRadius,
-                ),
-                child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
                   children: [
                     Expanded(
                       child: LayoutBuilder(
@@ -1174,8 +1191,6 @@ class _EmojiPanelWidgetState extends State<_EmojiPanelWidget> {
                     ),
                   ],
                 ),
-              ),
-            ),
           ),
         ),
       ),
@@ -1203,15 +1218,6 @@ class _EmojiCategoryDock extends StatelessWidget {
       padding: const EdgeInsets.symmetric(
         horizontal: _Style.emojiDockHorizontalPadding,
       ),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(_Style.emojiDockSurfaceOpacity),
-        border: Border(
-          top: BorderSide(
-            color: Colors.white.withOpacity(_Style.emojiSeparatorOpacity),
-            width: _Style.thinBorderWidth,
-          ),
-        ),
-      ),
       child: Row(
         children: [
           Expanded(
@@ -1235,22 +1241,10 @@ class _EmojiCategoryDock extends StatelessWidget {
                                 height: _Style.emojiDockIndicatorHeight,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                    _Style.emojiDockIndicatorRadius,
-                                  ),
+                                  shape: BoxShape.circle,
                                   color: activeIndex == i
-                                      ? _Style.accentColor.withOpacity(
-                                          _Style.emojiActiveSurfaceOpacity,
-                                        )
+                                      ? _Style.controlColor
                                       : Colors.transparent,
-                                  border: Border.all(
-                                    color: activeIndex == i
-                                        ? _Style.accentColor.withOpacity(
-                                            _Style.emojiActiveBorderOpacity,
-                                          )
-                                        : Colors.transparent,
-                                    width: _Style.thinBorderWidth,
-                                  ),
                                 ),
                                 child: Icon(
                                   categories[i].icon,
@@ -1268,12 +1262,6 @@ class _EmojiCategoryDock extends StatelessWidget {
                 );
               },
             ),
-          ),
-          Container(
-            width: _Style.thinBorderWidth,
-            height: _Style.emojiDockDividerHeight,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            color: Colors.white.withOpacity(_Style.emojiSeparatorOpacity),
           ),
           _EmojiBackspaceButton(onBackspace: onBackspace),
         ],
