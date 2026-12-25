@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'; // من أجل debugPrint
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -13,6 +15,14 @@ class FirebaseRepo {
   );
 
   static const _uuid = Uuid();
+
+  static const int maxMessageLength = 4000;
+
+  /// آخر كام رسالة بتتحمّل في الشات (من غير pagination لسه).
+  static const int messagePageSize = 200;
+
+  static StreamSubscription<DatabaseEvent>? _presenceSub;
+  static String? _presenceUid;
 
   static DatabaseReference get usersRef => _db.ref('users');
   static DatabaseReference get chatsRef => _db.ref('chats');
@@ -85,26 +95,46 @@ class FirebaseRepo {
   static void manageUserPresence(String uid) {
     if (uid.trim().isEmpty) return;
 
-    // نراقب حالة الاتصال بسيرفر الفايربيز نفسه
-    final myConnectionsRef = FirebaseDatabase.instance.ref('.info/connected');
+    // listener واحد بس مهما الدالة اتنادت.
+    _presenceSub?.cancel();
+    _presenceUid = uid;
     final userRef = usersRef.child(uid);
 
-    myConnectionsRef.onValue.listen((event) {
-      final isConnected = event.snapshot.value as bool? ?? false;
-      if (isConnected) {
-        // 1. لما التطبيق يتصل، نخليه أونلاين
-        userRef.update({
-          'isOnline': true,
-          'lastSeen': ServerValue.timestamp,
-        });
-
-        // 2. نبلغ السيرفر إنه لما يفقد الاتصال بالموبايل، يحدث البيانات دي فوراً
-        userRef.onDisconnect().update({
+    _presenceSub = _db.ref('.info/connected').onValue.listen((event) async {
+      if (event.snapshot.value != true) return;
+      try {
+        // الأول نسجل إيه يحصل لو الاتصال وقع، وبعدين نبقى أونلاين.
+        await userRef.onDisconnect().update({
           'isOnline': false,
           'lastSeen': ServerValue.timestamp,
         });
+        if (_presenceUid != uid) return;
+        await userRef.update({
+          'isOnline': true,
+          'lastSeen': ServerValue.timestamp,
+        });
+      } catch (e) {
+        debugPrint('Error managing presence: $e');
       }
     });
+  }
+
+  /// لازم تتنادى عند تسجيل الخروج، وإلا الحساب القديم يفضل يبان أونلاين.
+  static Future<void> stopPresence() async {
+    final uid = _presenceUid;
+    _presenceUid = null;
+    await _presenceSub?.cancel();
+    _presenceSub = null;
+    if (uid == null) return;
+    try {
+      await usersRef.child(uid).onDisconnect().cancel()
+          .timeout(const Duration(seconds: 3));
+      await updateUserPresence(uid, false)
+          .timeout(const Duration(seconds: 3));
+    } catch (e) {
+      // أوفلاين: منعطّلش تسجيل الخروج.
+      debugPrint('Error stopping presence: $e');
+    }
   }
 
   /// دالة للتحديث اليدوي عند وضع التطبيق في الخلفية
@@ -173,20 +203,14 @@ class FirebaseRepo {
     await chatsRef.child(chatId).child('unreadCounts').child(myUid).set(0);
   }
 
-  /// زيادة atomic على السيرفر — من غير read ثم write (مفيش race condition).
-  static Future<void> _incrementUnreadCountForOther(String chatId, String otherUid) async {
-    await chatsRef
-        .child(chatId)
-        .child('unreadCounts')
-        .child(otherUid)
-        .set(ServerValue.increment(1));
-  }
-
   // ───────────────────────── Messages ─────────────────────────
 
   static Future<void> sendMessage(String chatId, Message message) async {
     if (message.senderId == null || message.senderId!.isEmpty) {
       throw Exception('senderId is required');
+    }
+    if (message.text.length > maxMessageLength) {
+      throw Exception('Message too long');
     }
 
     final chatSnap = await chatsRef.child(chatId).get();
@@ -206,7 +230,6 @@ class FirebaseRepo {
     data['messageId'] = msgRef.key ?? _uuid.v4();
     data['timestamp'] = ServerValue.timestamp;
     data['status'] = 'sent';
-    await msgRef.set(data);
 
     String lastMessageText;
     switch (message.type) {
@@ -222,15 +245,15 @@ class FirebaseRepo {
             : message.text;
     }
 
-    await chatsRef.child(chatId).update({
-      'lastMessage': lastMessageText,
-      'lastMessageTime': ServerValue.timestamp,
-      'lastMessageSenderId': message.senderId ?? '',
+    // كتابة واحدة atomic: يا كله ينجح يا كله يفشل (مفيش رسايل مكررة).
+    await _db.ref().update({
+      'messages/$chatId/${data['messageId']}': data,
+      'chats/$chatId/lastMessage': lastMessageText,
+      'chats/$chatId/lastMessageTime': ServerValue.timestamp,
+      'chats/$chatId/lastMessageSenderId': message.senderId,
+      if (otherUid.isNotEmpty)
+        'chats/$chatId/unreadCounts/$otherUid': ServerValue.increment(1),
     });
-
-    if (otherUid.isNotEmpty) {
-      await _incrementUnreadCountForOther(chatId, otherUid);
-    }
   }
 
   // 🚀 وصول مباشر للرسالة بالـ key (من غير query) — بيقرا senderId بس للتحقق
@@ -315,7 +338,11 @@ class FirebaseRepo {
   }
 
   static Stream<List<Message>> observeMessages(String chatId, String myUid) {
-    return messagesRef.child(chatId).onValue.map((event) {
+    return messagesRef
+        .child(chatId)
+        .limitToLast(messagePageSize)
+        .onValue
+        .map((event) {
       if (!event.snapshot.exists) return [];
 
       final map = event.snapshot.value as Map;
@@ -576,42 +603,26 @@ class FirebaseRepo {
       String groupId, String messageId, String myUid) async {
     if (messageId.trim().isEmpty || myUid.trim().isEmpty) return;
 
-    final ref = groupMsgsRef.child(groupId);
-    final snap =
-        await ref.orderByChild('messageId').equalTo(messageId).get();
-    if (!snap.exists) return;
-
-    final map = snap.value as Map;
-    final msgKey = map.keys.first;
-    final msgData = map[msgKey] as Map;
-
-    if (msgData['senderId'] == myUid) {
-      await ref.child(msgKey.toString()).remove();
-    }
+    final ref = groupMsgsRef.child(groupId).child(messageId);
+    final sender = await ref.child('senderId').get();
+    if (sender.value != myUid) return;
+    await ref.remove();
   }
 
   /// تعديل رسالة في الجروب (صاحب الرسالة بس)
   static Future<void> updateGroupMessage(
       String groupId, String messageId, String newText, String myUid) async {
-    if (newText.trim().isEmpty) return;
-    if (newText.length > 4000) throw Exception('Message too long');
+    if (messageId.trim().isEmpty || newText.trim().isEmpty) return;
+    if (newText.length > maxMessageLength) throw Exception('Message too long');
 
-    final ref = groupMsgsRef.child(groupId);
-    final snap =
-        await ref.orderByChild('messageId').equalTo(messageId).get();
-    if (!snap.exists) return;
-
-    final map = snap.value as Map;
-    final msgKey = map.keys.first;
-    final msgData = map[msgKey] as Map;
-
-    if (msgData['senderId'] == myUid) {
-      await ref.child(msgKey.toString()).update({
-        'text': newText.trim(),
-        'isEdited': true,
-        'editedAt': ServerValue.timestamp,
-      });
-    }
+    final ref = groupMsgsRef.child(groupId).child(messageId);
+    final sender = await ref.child('senderId').get();
+    if (sender.value != myUid) return;
+    await ref.update({
+      'text': newText.trim(),
+      'isEdited': true,
+      'editedAt': ServerValue.timestamp,
+    });
   }
 
   /// reaction على رسالة جروب
@@ -627,14 +638,10 @@ class FirebaseRepo {
     final members = List<String>.from(groupData['members'] ?? []);
     if (!members.contains(uid)) throw Exception('Unauthorized');
 
-    final ref = groupMsgsRef.child(groupId);
-    final snap =
-        await ref.orderByChild('messageId').equalTo(messageId).get();
-    if (!snap.exists) throw Exception('Message not found');
-
-    final map = snap.value as Map;
-    final msgKey = map.keys.first;
-    await ref.child(msgKey.toString()).child('reactions').child(uid).set(emoji);
+    final ref = groupMsgsRef.child(groupId).child(messageId);
+    final sender = await ref.child('senderId').get();
+    if (!sender.exists) throw Exception('Message not found');
+    await ref.child('reactions').child(uid).set(emoji);
   }
 
   /// إزالة reaction من رسالة جروب
@@ -642,17 +649,13 @@ class FirebaseRepo {
       String groupId, String messageId, String uid) async {
     if (groupId.trim().isEmpty ||
         messageId.trim().isEmpty ||
-        uid.trim().isEmpty) return;
+        uid.trim().isEmpty) {
+      return;
+    }
 
-    final ref = groupMsgsRef.child(groupId);
-    final snap =
-        await ref.orderByChild('messageId').equalTo(messageId).get();
-    if (!snap.exists) return;
-
-    final map = snap.value as Map;
-    final msgKey = map.keys.first;
-    await ref
-        .child(msgKey.toString())
+    await groupMsgsRef
+        .child(groupId)
+        .child(messageId)
         .child('reactions')
         .child(uid)
         .remove();
