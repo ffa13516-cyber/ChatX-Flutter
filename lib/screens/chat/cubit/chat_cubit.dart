@@ -93,6 +93,9 @@ class ChatCubit extends Cubit<ChatState> with WidgetsBindingObserver {
   static final Map<String, String> _drafts = {};
   String get draft => _drafts[chatId] ?? '';
 
+  /// بتتنادى عند تسجيل الخروج.
+  static void clearDrafts() => _drafts.clear();
+
   void saveDraft(String text) {
     if (text.trim().isEmpty) {
       _drafts.remove(chatId);
@@ -176,8 +179,11 @@ class ChatCubit extends Cubit<ChatState> with WidgetsBindingObserver {
         // تعليم التسليم دائماً
         _handleDelivery(messages);
 
-        // تعليم القراءة فقط إذا كان المستخدم ينظر للشاشة حالياً
-        markMessagesAsSeen();
+        // نكتب "seen" بس لو فيه رسالة جاية لسه متقرتش، مش مع كل تحديث.
+        if (messages.any(
+            (m) => !m.isMe && m.status == MessageStatus.delivered)) {
+          markMessagesAsSeen();
+        }
       },
       onError: (Object error) {
         debugPrint('observeMessages error: $error');
