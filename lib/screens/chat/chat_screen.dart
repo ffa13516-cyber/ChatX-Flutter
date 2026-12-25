@@ -109,7 +109,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ItemPositionsListener.create();
 
   late ChatCubit _cubit;
-  late Stream?> _presenceStream;
+  late Stream<Map<dynamic, dynamic>?> _presenceStream;
   StreamSubscription<String>? _errorsSub;
 
   final ValueNotifier<int> _unread = ValueNotifier<int>(0);
@@ -123,7 +123,7 @@ class _ChatScreenState extends State<ChatScreen> {
         .split('_')
         .firstWhere((id) => id != widget.myUid, orElse: () => '');
     _presenceStream = otherUid.isEmpty
-        ? Stream?>.empty()
+        ? Stream<Map<dynamic, dynamic>?>.empty()
         : FirebaseRepo.observeUserPresence(otherUid);
     _errorsSub?.cancel();
     _cubit = ChatCubit(
@@ -150,7 +150,8 @@ class _ChatScreenState extends State<ChatScreen> {
       final previous = _cubit;
       _unread.value = 0;
       _createCubit();
-      previous.close();
+      // بعد الـ frame: ChatInput القديم لسه هيحفظ مسودته في الـ cubit القديم.
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.close());
     }
   }
 
@@ -183,7 +184,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (shouldExit) {
       FocusManager.instance.primaryFocus?.unfocus();
-      unawaited(Navigator.of(context).maybePop());
+      // pop مباشرة عشان السحب يخرج حتى لو لوحة الإيموجي مفتوحة.
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
     }
   }
 
@@ -504,6 +507,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: SafeArea(
                         top: false,
                         child: ChatInput(
+                          // مسودة كل شات منفصلة.
+                          key: ValueKey('${widget.myUid}_${widget.chatId}'),
                           initialDraft: cubit.draft,
                           onDraftChanged: cubit.saveDraft,
                           replyMessage: replyingTo,
@@ -531,7 +536,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         textScaler:
                             mediaQuery.textScaler.clamp(maxScaleFactor: 1.2),
                       ),
-                      child: StreamBuilder?>(
+                      child: StreamBuilder<Map<dynamic, dynamic>?>(
                         stream: _presenceStream,
                         builder: (context, snap) {
                           final data = snap.data;
