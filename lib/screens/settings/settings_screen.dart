@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:chatx/repositories/firebase_repo.dart';
+import 'package:chatx/screens/chat/cubit/chat_cubit.dart';
+import 'package:chatx/screens/chat/widgets/chat_input.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/session_manager.dart';
 import '../auth/login_screen.dart';
@@ -37,6 +40,9 @@ class SettingsScreen extends StatelessWidget {
               leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
               title: const Text('Logout', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600)),
               onTap: () async {
+                await FirebaseRepo.stopPresence();
+                ChatInput.clearSessionData();
+                ChatCubit.clearDrafts();
                 await SessionManager.instance.clear();
                 if (context.mounted) {
                   Navigator.pushAndRemoveUntil(
